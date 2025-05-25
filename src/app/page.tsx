@@ -287,8 +287,14 @@ export default function MoodSpeak() {
 
     const numShapes = 10;
     const shapes: THREE.Mesh[] = [];
-    const happyColor = new THREE.Color(`hsl(${getComputedStyle(document.documentElement).getPropertyValue('--happy-primary').trim()})`);
-    const angryColor = new THREE.Color(`hsl(${getComputedStyle(document.documentElement).getPropertyValue('--angry-primary').trim()})`);
+    
+    const computedStyle = getComputedStyle(document.documentElement);
+    const happyPrimaryColorString = computedStyle.getPropertyValue('--happy-primary').trim();
+    const angryPrimaryColorString = computedStyle.getPropertyValue('--angry-primary').trim();
+
+    const happyColor = new THREE.Color(happyPrimaryColorString ? `hsl(${happyPrimaryColorString})` : '#90EE90');
+    const angryColor = new THREE.Color(angryPrimaryColorString ? `hsl(${angryPrimaryColorString})` : '#FF4444');
+
 
     for (let i = 0; i < numShapes; i++) {
       const geometry = Math.random() > 0.5
@@ -318,10 +324,21 @@ export default function MoodSpeak() {
         shape.rotation.z += shape.userData.rotationSpeed.z;
         shape.position.x += shape.userData.moveSpeed.x;
         shape.position.y += shape.userData.moveSpeed.y;
-        if (shape.position.x > camera.right + 1) shape.position.x = camera.left - 1;
-        if (shape.position.x < camera.left - 1) shape.position.x = camera.right + 1;
-        if (shape.position.y > camera.top + 1) shape.position.y = camera.bottom - 1;
-        if (shape.position.y < camera.bottom - 1) shape.position.y = camera.top + 1;
+
+        // Check camera bounds. These might need adjustment if camera moves or frustum changes significantly.
+        // The current logic assumes a static camera looking down Z.
+        const cameraBounds = {
+            left: cameraRef.current ? -cameraRef.current.right : -4, // Assuming symmetric frustum
+            right: cameraRef.current ? cameraRef.current.right : 4,
+            bottom: cameraRef.current ? -cameraRef.current.top : -4, // Assuming symmetric frustum
+            top: cameraRef.current ? cameraRef.current.top : 4,
+        };
+
+        if (shape.position.x > cameraBounds.right + 1) shape.position.x = cameraBounds.left - 1;
+        if (shape.position.x < cameraBounds.left - 1) shape.position.x = cameraBounds.right + 1;
+        if (shape.position.y > cameraBounds.top + 1) shape.position.y = cameraBounds.bottom - 1;
+        if (shape.position.y < cameraBounds.bottom - 1) shape.position.y = cameraBounds.top + 1;
+
         const scale = 1 + Math.sin(Date.now() * 0.001 + shape.id) * 0.05;
         shape.scale.set(scale, scale, scale);
       });
@@ -340,11 +357,16 @@ export default function MoodSpeak() {
             const width = window.innerWidth;
             const height = window.innerHeight;
             cameraRef.current.aspect = width / height;
+            // Update camera view frustum for orthographic if used, or perspective camera properties
+            // For PerspectiveCamera, updateProjectionMatrix is key
             cameraRef.current.updateProjectionMatrix();
             rendererRef.current.setSize(width, height);
         }
     };
     window.addEventListener('resize', handleResize);
+    // Call handleResize once to set initial camera frustum properties based on aspect ratio
+    handleResize(); 
+
 
     return () => {
       window.removeEventListener('resize', handleResize);
@@ -362,7 +384,7 @@ export default function MoodSpeak() {
       shapesRef.current = [];
       if(sceneRef.current) sceneRef.current.clear();
     };
-  }, [isClient, mode]);
+  }, [isClient, mode]); // Removed cameraRef from dependencies as it's stable after init
 
 
   if (!isClient) return null;
@@ -377,14 +399,14 @@ export default function MoodSpeak() {
       )}>
 
         <div className={cn(
-          "absolute top-5 flex gap-2",
-          language === 'ar' ? 'left-5' : 'right-5'
+          "absolute top-4 sm:top-5 flex flex-wrap sm:flex-nowrap gap-2",
+          language === 'ar' ? 'left-4 sm:left-5' : 'right-4 sm:right-5'
         )}>
-          <Button onClick={toggleMode} variant="outline" size="sm" className="btn-themed min-w-[120px]">
+          <Button onClick={toggleMode} variant="outline" size="sm" className="btn-themed min-w-[100px] sm:min-w-[120px]">
             {mode === 'happy' ? <Angry className="mr-2 h-4 w-4" /> : <Smile className="mr-2 h-4 w-4" />}
             {currentLang.switchMode(mode)}
           </Button>
-          <Button onClick={toggleLanguage} variant="outline" size="sm" className="btn-themed min-w-[100px]">
+          <Button onClick={toggleLanguage} variant="outline" size="sm" className="btn-themed min-w-[90px] sm:min-w-[100px]">
             <Languages className="mr-2 h-4 w-4" />
             {currentLang.switchLanguage}
           </Button>
@@ -392,25 +414,25 @@ export default function MoodSpeak() {
 
         {/* Conversation History */}
         {conversationHistory.length > 0 && (
-            <Card className="card-themed w-full max-w-2xl mt-20 mb-4 flex-grow overflow-hidden">
+            <Card className="card-themed w-full max-w-2xl mt-16 sm:mt-20 mb-4 flex-grow overflow-hidden">
                 <CardHeader className="p-3">
                     <CardTitle className={cn(
-                        "text-xl text-primary",
+                        "text-lg sm:text-xl text-primary",
                         language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[Georgia,serif]'
                     )}>{currentLang.historyTitle}</CardTitle>
                 </CardHeader>
-                <CardContent className="p-0 h-[calc(100%-4rem)]"> {/* Adjust height as needed */}
+                <CardContent className="p-0 h-[calc(100%-4rem)]"> {/* Adjust height based on CardHeader's actual dynamic height if needed */}
                     <ScrollArea className="h-full p-3">
                         {conversationHistory.map((turn) => (
                             <div key={turn.timestamp} className={`mb-3 p-3 rounded-md shadow-sm ${turn.speaker === 'user' ? 'bg-muted/30 text-left' : 'bg-primary/10 text-left'}`}>
                                 <p className={cn(
-                                  "font-semibold text-sm mb-1",
+                                  "font-semibold text-xs sm:text-sm mb-1",
                                   turn.speaker === 'user' ? 'text-foreground/80' : 'text-primary'
                                 )}>
                                   {turn.speaker === 'user' ? currentLang.user : currentLang.ai}
                                   {turn.speaker === 'ai' && turn.emoji && <span className="ml-2">{turn.emoji}</span>}
                                 </p>
-                                <p className="text-base leading-relaxed">{turn.text}</p>
+                                <p className="text-sm sm:text-base leading-relaxed">{turn.text}</p>
                             </div>
                         ))}
                     </ScrollArea>
@@ -423,12 +445,12 @@ export default function MoodSpeak() {
         {/* Input and Control Area */}
         <div className="flex flex-col items-center gap-3 max-w-md w-full mt-auto pb-4">
            <h1 className={cn(
-             "text-2xl md:text-3xl font-bold uppercase tracking-wider mb-1 text-primary",
+             "text-xl sm:text-2xl md:text-3xl font-bold uppercase tracking-wider mb-1 text-primary",
               language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[Georgia,serif]'
            )}>
              {currentLang.title(mode)}
            </h1>
-          <p className="text-xs md:text-sm text-foreground/80 mb-3 max-w-xs leading-relaxed">
+          <p className="text-xs md:text-sm text-foreground/80 mb-3 max-w-sm leading-relaxed">
             {currentLang.description(mode)}
           </p>
 
@@ -438,7 +460,7 @@ export default function MoodSpeak() {
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder={isListening ? currentLang.listening : currentLang.placeholder}
-              className="input-themed flex-grow text-base md:text-sm"
+              className="input-themed flex-grow text-sm md:text-base"
               onKeyPress={(e) => e.key === 'Enter' && !isLoading && translateMessage()}
               disabled={isLoading || isListening}
             />
@@ -459,7 +481,7 @@ export default function MoodSpeak() {
           <Button
             onClick={translateMessage}
             disabled={isLoading || isListening}
-            className="btn-themed w-full text-base"
+            className="btn-themed w-full text-sm md:text-base"
             size="lg"
           >
             {isLoading ? currentLang.loadingText(mode) : currentLang.buttonText(mode)}
@@ -467,15 +489,15 @@ export default function MoodSpeak() {
 
           {/* Current Translation Output (if any, otherwise hidden by history) */}
           {translation && conversationHistory.length === 0 && ( // Show only if no history yet, for first translation
-            <Card className="card-themed w-full mt-4 p-4">
+            <Card className="card-themed w-full mt-4 p-3 sm:p-4">
               <CardContent className="p-0 flex flex-col items-center gap-3">
                  <p className={cn(
-                    "text-md font-bold uppercase tracking-wide text-primary leading-normal",
+                    "text-sm sm:text-md font-bold uppercase tracking-wide text-primary leading-normal",
                      language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[Georgia,serif]'
                    )}>
                    {translation.translatedText}
                  </p>
-                <div className="text-4xl">{translation.emoji}</div>
+                <div className="text-3xl sm:text-4xl">{translation.emoji}</div>
               </CardContent>
             </Card>
           )}
@@ -484,3 +506,5 @@ export default function MoodSpeak() {
     </div>
   );
 }
+
+    
