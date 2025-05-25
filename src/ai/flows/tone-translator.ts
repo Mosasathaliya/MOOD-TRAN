@@ -1,7 +1,8 @@
+
 // This is an experimental implementation and may change in the future.
 'use server';
 /**
- * @fileOverview An AI agent that translates text into happy or angry tones.
+ * @fileOverview An AI agent that translates text into happy or angry tones, considering conversation history.
  *
  * - translateTone - A function that handles the tone translation process.
  * - ToneTranslatorInput - The input type for the translateTone function.
@@ -11,9 +12,15 @@
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 
+const ConversationTurnSchema = z.object({
+  speaker: z.enum(['user', 'ai']).describe('Who said the message (user or ai).'),
+  text: z.string().describe('The content of the message.'),
+});
+
 const ToneTranslatorInputSchema = z.object({
-  message: z.string().describe('The message to translate.'),
+  message: z.string().describe('The current message from the user to translate.'),
   tone: z.enum(['happy', 'angry']).describe('The desired tone of the translated message.'),
+  conversationHistory: z.array(ConversationTurnSchema).optional().describe('The history of the conversation so far, up to the last 10 turns (20 messages). Each turn includes a user message and an AI response.'),
 });
 export type ToneTranslatorInput = z.infer<typeof ToneTranslatorInputSchema>;
 
@@ -32,13 +39,19 @@ const prompt = ai.definePrompt({
   input: {schema: ToneTranslatorInputSchema},
   output: {schema: ToneTranslatorOutputSchema},
   prompt: `You are a helpful assistant that translates messages into a specified tone.
+Your primary task is to translate the LATEST user message based on the specified tone.
+If a conversation history is provided, use it for context to make your translation more relevant, but always focus on the latest message for the translation itself.
 
-You will receive a message and a desired tone (happy or angry).
-Your task is to rephrase the message to match the specified tone.
-You will also provide an emoji that corresponds to the tone.
+{{#if conversationHistory}}
+Conversation History (recent turns):
+{{#each conversationHistory}}
+{{this.speaker}}: {{this.text}}
+{{/each}}
+---
+{{/if}}
 
-Message: {{{message}}}
-Tone: {{{tone}}}
+Translate the LATEST user message: "{{{message}}}" into a {{tone}} tone.
+Also provide an emoji that corresponds to the tone.
 
 Output format: JSON
 `,
