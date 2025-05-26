@@ -7,7 +7,7 @@ import { translateTone, type ToneTranslatorInput, type ToneTranslatorOutput } fr
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Languages, Smile, Angry, Mic, Volume2, MicOff } from 'lucide-react';
+import { Languages, Smile, Angry, Mic, MicOff } from 'lucide-react'; // Removed Volume2 as it's not used
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -99,13 +99,10 @@ export default function MoodSpeak() {
     try {
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = lang;
-      // Ensure other utterances are cancelled before speaking a new one
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(utterance);
     } catch (error) {
       console.error("Speech synthesis error:", error);
-      // Optionally, inform the user via toast if synthesis fails
-      // toast({ title: "Speech Error", description: "Could not play audio response.", variant: "destructive" });
     }
   }, [isClient]);
 
@@ -175,11 +172,11 @@ export default function MoodSpeak() {
       speechRecognitionRef.current.stop();
     } else {
       try {
-        speechRecognitionRef.current.lang = language; // Update language before starting
+        speechRecognitionRef.current.lang = language; 
         speechRecognitionRef.current.start();
       } catch (e) {
          console.error("Error starting speech recognition:", e);
-         setIsListening(false); // Ensure state is correct if start fails
+         setIsListening(false); 
          toast({ title: "Mic Error", description: "Could not start microphone.", variant: "destructive"});
       }
     }
@@ -199,10 +196,7 @@ export default function MoodSpeak() {
     setTranslation(null);
 
     const userMessageTurn: ConversationTurn = { speaker: 'user', text: message, timestamp: Date.now() };
-
-    // Prepare history for the AI (only speaker and text)
     const historyForAI = conversationHistory.map(turn => ({ speaker: turn.speaker, text: turn.text }));
-
 
     try {
       const input: ToneTranslatorInput = {
@@ -215,7 +209,7 @@ export default function MoodSpeak() {
 
       const aiMessageTurn: ConversationTurn = { speaker: 'ai', text: result.translatedText, emoji: result.emoji, timestamp: Date.now() };
       setConversationHistory(prev => [...prev, userMessageTurn, aiMessageTurn].slice(-MAX_CONVERSATION_TURNS * 2));
-      setMessage(''); // Clear input after successful translation
+      setMessage(''); 
 
     } catch (error) {
       console.error('Error translating message:', error);
@@ -225,7 +219,6 @@ export default function MoodSpeak() {
         variant: "destructive",
       });
       setTranslation({ translatedText: currentLang.errorMessage, emoji: '😅' });
-      // Add user message to history even if AI fails, but not AI's error message
       setConversationHistory(prev => [...prev, userMessageTurn].slice(-MAX_CONVERSATION_TURNS * 2));
     } finally {
       setIsLoading(false);
@@ -235,15 +228,13 @@ export default function MoodSpeak() {
   const toggleMode = useCallback(() => {
     setMode(prevMode => {
       const newMode = prevMode === 'happy' ? 'angry' : 'happy';
-      setTranslation(null); // Clear translation on mode switch
-      // Do not clear full conversation history on mode switch, AI can adapt
+      setTranslation(null); 
       return newMode;
     });
   }, []);
 
   const toggleLanguage = useCallback(() => {
     setLanguage(prevLang => (prevLang === 'en' ? 'ar' : 'en'));
-    // Update speech recognition language if it exists
     if (speechRecognitionRef.current) {
       speechRecognitionRef.current.lang = language === 'en' ? 'ar' : 'en';
     }
@@ -285,7 +276,9 @@ export default function MoodSpeak() {
     renderer.setPixelRatio(window.devicePixelRatio);
     mountRef.current.appendChild(renderer.domElement);
 
-    const numShapes = 10;
+    const isMobileView = window.innerWidth < 768; // md breakpoint
+    const numShapes = isMobileView ? 6 : 10; // Fewer shapes for mobile
+    
     const shapes: THREE.Mesh[] = [];
     
     const computedStyle = getComputedStyle(document.documentElement);
@@ -318,6 +311,21 @@ export default function MoodSpeak() {
 
     const animate = () => {
       animationFrameId.current = requestAnimationFrame(animate);
+      const cam = cameraRef.current;
+      if (!cam) return;
+
+      // Calculate camera bounds based on current FOV and aspect ratio
+      // This gives us approximate visible world coordinates at z=0
+      const vFOV = cam.fov * Math.PI / 180; // convert vertical fov to radians
+      const height = 2 * Math.tan(vFOV / 2) * cam.position.z; // visible height at z=0 plane if camera is at cam.position.z
+      const width = height * cam.aspect;
+      const cameraBounds = {
+          left: -width / 2,
+          right: width / 2,
+          bottom: -height / 2,
+          top: height / 2,
+      };
+      
       shapesRef.current.forEach(shape => {
         shape.rotation.x += shape.userData.rotationSpeed.x;
         shape.rotation.y += shape.userData.rotationSpeed.y;
@@ -325,23 +333,17 @@ export default function MoodSpeak() {
         shape.position.x += shape.userData.moveSpeed.x;
         shape.position.y += shape.userData.moveSpeed.y;
 
-        // Check camera bounds. These might need adjustment if camera moves or frustum changes significantly.
-        // The current logic assumes a static camera looking down Z.
-        const cameraBounds = {
-            left: cameraRef.current ? -cameraRef.current.right : -4, // Assuming symmetric frustum
-            right: cameraRef.current ? cameraRef.current.right : 4,
-            bottom: cameraRef.current ? -cameraRef.current.top : -4, // Assuming symmetric frustum
-            top: cameraRef.current ? cameraRef.current.top : 4,
-        };
+        const wrapMargin = 1; // How far outside the view before wrapping
 
-        if (shape.position.x > cameraBounds.right + 1) shape.position.x = cameraBounds.left - 1;
-        if (shape.position.x < cameraBounds.left - 1) shape.position.x = cameraBounds.right + 1;
-        if (shape.position.y > cameraBounds.top + 1) shape.position.y = cameraBounds.bottom - 1;
-        if (shape.position.y < cameraBounds.bottom - 1) shape.position.y = cameraBounds.top + 1;
+        if (shape.position.x > cameraBounds.right + wrapMargin) shape.position.x = cameraBounds.left - wrapMargin;
+        if (shape.position.x < cameraBounds.left - wrapMargin) shape.position.x = cameraBounds.right + wrapMargin;
+        if (shape.position.y > cameraBounds.top + wrapMargin) shape.position.y = cameraBounds.bottom - wrapMargin;
+        if (shape.position.y < cameraBounds.bottom - wrapMargin) shape.position.y = cameraBounds.top + wrapMargin;
 
-        const scale = 1 + Math.sin(Date.now() * 0.001 + shape.id) * 0.05;
+        const scale = 1 + Math.sin(Date.now() * 0.001 + shape.id * 0.1) * 0.05; // Slightly desync wobble
         shape.scale.set(scale, scale, scale);
       });
+
       const targetColor = mode === 'happy' ? happyColor : angryColor;
       shapesRef.current.forEach(shape => {
         if (shape.material instanceof THREE.MeshBasicMaterial) {
@@ -357,14 +359,11 @@ export default function MoodSpeak() {
             const width = window.innerWidth;
             const height = window.innerHeight;
             cameraRef.current.aspect = width / height;
-            // Update camera view frustum for orthographic if used, or perspective camera properties
-            // For PerspectiveCamera, updateProjectionMatrix is key
             cameraRef.current.updateProjectionMatrix();
             rendererRef.current.setSize(width, height);
         }
     };
     window.addEventListener('resize', handleResize);
-    // Call handleResize once to set initial camera frustum properties based on aspect ratio
     handleResize(); 
 
 
@@ -384,7 +383,7 @@ export default function MoodSpeak() {
       shapesRef.current = [];
       if(sceneRef.current) sceneRef.current.clear();
     };
-  }, [isClient, mode]); // Removed cameraRef from dependencies as it's stable after init
+  }, [isClient, mode]); 
 
 
   if (!isClient) return null;
@@ -414,23 +413,23 @@ export default function MoodSpeak() {
 
         {/* Conversation History */}
         {conversationHistory.length > 0 && (
-            <Card className="card-themed w-full max-w-2xl mt-16 sm:mt-20 mb-4 flex-grow overflow-hidden">
-                <CardHeader className="p-3">
+            <Card className="card-themed w-full max-w-2xl mt-16 sm:mt-20 mb-4 flex flex-col flex-grow overflow-hidden">
+                <CardHeader className="p-3 flex-shrink-0">
                     <CardTitle className={cn(
                         "text-lg sm:text-xl text-primary",
                         language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[Georgia,serif]'
                     )}>{currentLang.historyTitle}</CardTitle>
                 </CardHeader>
-                <CardContent className="p-0 h-[calc(100%-4rem)]"> {/* Adjust height based on CardHeader's actual dynamic height if needed */}
+                <CardContent className="p-0 flex-1 min-h-0">
                     <ScrollArea className="h-full p-3">
                         {conversationHistory.map((turn) => (
-                            <div key={turn.timestamp} className={`mb-3 p-3 rounded-md shadow-sm ${turn.speaker === 'user' ? 'bg-muted/30 text-left' : 'bg-primary/10 text-left'}`}>
+                            <div key={turn.timestamp} className={`mb-3 p-3 rounded-md shadow-sm ${turn.speaker === 'user' ? 'bg-muted/30' : 'bg-primary/10'} ${language === 'ar' ? 'text-right' : 'text-left'}`}>
                                 <p className={cn(
                                   "font-semibold text-xs sm:text-sm mb-1",
                                   turn.speaker === 'user' ? 'text-foreground/80' : 'text-primary'
                                 )}>
                                   {turn.speaker === 'user' ? currentLang.user : currentLang.ai}
-                                  {turn.speaker === 'ai' && turn.emoji && <span className="ml-2">{turn.emoji}</span>}
+                                  {turn.speaker === 'ai' && turn.emoji && <span className="ml-2 mr-2">{turn.emoji}</span>}
                                 </p>
                                 <p className="text-sm sm:text-base leading-relaxed">{turn.text}</p>
                             </div>
@@ -460,7 +459,7 @@ export default function MoodSpeak() {
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder={isListening ? currentLang.listening : currentLang.placeholder}
-              className="input-themed flex-grow text-sm md:text-base"
+              className={cn("input-themed flex-grow text-sm md:text-base", language === 'ar' ? 'text-right' : 'text-left')}
               onKeyPress={(e) => e.key === 'Enter' && !isLoading && translateMessage()}
               disabled={isLoading || isListening}
             />
@@ -488,7 +487,7 @@ export default function MoodSpeak() {
           </Button>
 
           {/* Current Translation Output (if any, otherwise hidden by history) */}
-          {translation && conversationHistory.length === 0 && ( // Show only if no history yet, for first translation
+          {translation && conversationHistory.length === 0 && ( 
             <Card className="card-themed w-full mt-4 p-3 sm:p-4">
               <CardContent className="p-0 flex flex-col items-center gap-3">
                  <p className={cn(
@@ -506,5 +505,4 @@ export default function MoodSpeak() {
     </div>
   );
 }
-
     
