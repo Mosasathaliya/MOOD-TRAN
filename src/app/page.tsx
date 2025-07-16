@@ -121,6 +121,7 @@ export default function MoodSpeak() {
   const [language, setLanguage] = useState<'en' | 'ar'>('en');
   const [isClient, setIsClient] = useState(false);
   const [conversationHistory, setConversationHistory] = useState<ConversationTurn[]>([]);
+  const [emojiAnimation, setEmojiAnimation] = useState<string | null>(null);
 
   const { toast } = useToast();
 
@@ -244,6 +245,14 @@ export default function MoodSpeak() {
       };
       const result = await translateTone(input);
       setTranslation(result);
+
+      // Trigger emoji animation
+      if (result.emoji) {
+        setEmojiAnimation(result.emoji);
+        setTimeout(() => {
+          setEmojiAnimation(null);
+        }, 1500); // Animation duration: 1.5 seconds
+      }
 
       const aiMessageTurn: ConversationTurn = { speaker: 'ai', text: result.translatedText, emoji: result.emoji, timestamp: Date.now() };
       setConversationHistory(prev => [...prev, userMessageTurn, aiMessageTurn].slice(-MAX_CONVERSATION_TURNS * 2));
@@ -444,6 +453,13 @@ export default function MoodSpeak() {
   return (
     <div className="relative w-screen h-screen overflow-hidden flex flex-col">
       <div ref={mountRef} className="absolute inset-0 z-0" />
+      
+      {/* Emoji Animation */}
+      {emojiAnimation && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center pointer-events-none">
+          <div className="text-9xl animate-ping-slow opacity-0">{emojiAnimation}</div>
+        </div>
+      )}
 
       <div className={cn(
         "absolute inset-0 z-10 flex flex-col items-center justify-between p-4 text-center text-foreground transition-colors duration-300",
