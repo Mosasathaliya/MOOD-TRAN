@@ -1,17 +1,16 @@
 
 'use server';
 /**
- * @fileOverview A text-to-speech AI agent that speaks text in a mood-appropriate voice.
+ * @fileOverview A text-to-speech AI agent that speaks text in a mood-appropriate voice using ElevenLabs.
  *
  * - generateMoodSpeech - A function that handles the TTS process.
  * - MoodToSpeechInput - The input type for the generateMoodSpeech function.
  * - MoodToSpeechOutput - The return type for the generateMoodSpeech function.
  */
 
-import { ElevenLabsClient } from '@elevenlabs/elevenlabs-js';
+import { ElevenLabsClient } from 'elevenlabs';
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
-import wav from 'wav';
 import type { Tone } from './tone-translator';
 
 const MoodToSpeechInputSchema = z.object({
@@ -21,7 +20,7 @@ const MoodToSpeechInputSchema = z.object({
 export type MoodToSpeechInput = z.infer<typeof MoodToSpeechInputSchema>;
 
 const MoodToSpeechOutputSchema = z.object({
-  audioDataUri: z.string().describe("The generated audio as a data URI in WAV format. Format: 'data:audio/wav;base64,<encoded_data>'."),
+  audioDataUri: z.string().describe("The generated audio as a data URI in MP3 format. Format: 'data:audio/mpeg;base64,<encoded_data>'."),
 });
 export type MoodToSpeechOutput = z.infer<typeof MoodToSpeechOutputSchema>;
 
@@ -33,42 +32,14 @@ const elevenlabs = new ElevenLabsClient({
   apiKey: process.env.ELEVENLABS_API_KEY,
 });
 
-
 // Map moods to specific prebuilt voices
 const moodToVoiceMap: Record<Tone, string> = {
-  happy: 'Calliope', // Upbeat and clear
-  angry: 'Hyperion', // Stern and deep
-  sad: 'Puck', // Softer, more melancholic
-  excited: 'Zephyr', // Energetic and bright
-  motivated: 'Algenib', // Strong and clear
+  happy: 'Rachel', // A popular, clear, and friendly voice
+  angry: 'Gigi',   // Energetic and suitable for expressive tones
+  sad: 'Sarah',    // Deep, soothing, and can convey sadness well
+  excited: 'Domi', // Enthusiastic and lively
+  motivated: 'Adam', // Strong, deep, and authoritative
 };
-
-async function toWav(
-  pcmData: Buffer,
-  channels = 1,
-  rate = 24000,
-  sampleWidth = 2
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const writer = new wav.Writer({
-      channels,
-      sampleRate: rate,
-      bitDepth: sampleWidth * 8,
-    });
-
-    const bufs: any[] = [];
-    writer.on('error', reject);
-    writer.on('data', function (d) {
-      bufs.push(d);
-    });
-    writer.on('end', function () {
-      resolve(Buffer.concat(bufs).toString('base64'));
-    });
-
-    writer.write(pcmData);
-    writer.end();
-  });
-}
 
 const moodToSpeechFlow = ai.defineFlow(
   {
@@ -77,25 +48,24 @@ const moodToSpeechFlow = ai.defineFlow(
     outputSchema: MoodToSpeechOutputSchema,
   },
   async ({ text, mood }) => {
-    const voiceName = moodToVoiceMap[mood] || 'Algenib'; // Default to a neutral voice
+    const voiceName = moodToVoiceMap[mood] || 'Rachel'; // Default to a neutral voice
+
     const audioStream = await elevenlabs.generate({
-      text: text,
       voice: voiceName,
-      model_id: 'eleven_multilingual_v2', // Or other model based on your needs
+      text,
+      model_id: 'eleven_multilingual_v2',
+      output_format: 'mp3_44100_128', // Requesting MP3 format
     });
 
     const chunks: Buffer[] = [];
     for await (const chunk of audioStream) {
       chunks.push(chunk);
     }
-
     const audioBuffer = Buffer.concat(chunks);
-
-    // Assuming the audio is already in a format compatible with `toWav` (e.g., 16-bit PCM)
-    const wavBase64 = await toWav(audioBuffer);
+    const audioBase64 = audioBuffer.toString('base64');
 
     return {
-      audioDataUri: `data:audio/wav;base64,${wavBase64}`,
+      audioDataUri: `data:audio/mpeg;base64,${audioBase64}`,
     };
   }
 );

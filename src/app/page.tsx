@@ -8,12 +8,11 @@ import { generateMoodSpeech } from '@/ai/flows/mood-to-speech';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Languages, Mic, MicOff, User, Volume2, Loader2 } from 'lucide-react';
+import { Languages, Mic, MicOff, User, Volume2, Loader2, Play } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Label } from '@/components/ui/label';
 
 type ToneOption = {
   value: Tone;
@@ -114,6 +113,7 @@ interface ConversationTurn {
   text: string;
   emoji?: string; // For AI responses
   timestamp: number;
+  audioDataUri?: string; // For AI responses with audio
 }
 
 export default function MoodSpeak() {
@@ -125,6 +125,7 @@ export default function MoodSpeak() {
   const animationFrameId = useRef<number | null>(null);
   const speechRecognitionRef = useRef<SpeechRecognition | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const currentlyPlayingAudioRef = useRef<string | null>(null);
 
   const [message, setMessage] = useState('');
   const [translation, setTranslation] = useState<ToneTranslatorOutput | null>(null);
@@ -138,6 +139,7 @@ export default function MoodSpeak() {
   const [emojiAnimation, setEmojiAnimation] = useState<string | null>(null);
   const [username, setUsername] = useState<string | null>(null);
   const [tempUsername, setTempUsername] = useState('');
+  const [audioPlayingFor, setAudioPlayingFor] = useState<number | null>(null);
 
 
   const { toast } = useToast();
@@ -153,37 +155,40 @@ export default function MoodSpeak() {
     }
   }, []);
 
-  // Effect to generate and play audio when a new translation arrives
-  useEffect(() => {
-    if (!translation?.translatedText || !isClient) return;
-
-    const getAndPlayAudio = async () => {
-      setIsGeneratingAudio(true);
-      try {
-        const audioResult = await generateMoodSpeech({
-          text: translation.translatedText,
-          mood: mode,
-        });
-
-        if (audioRef.current) {
-          audioRef.current.src = audioResult.audioDataUri;
-          audioRef.current.play().catch(e => console.error("Audio playback failed:", e));
+  const playAudio = useCallback((audioDataUri: string, timestamp: number) => {
+    if (audioRef.current) {
+        if (currentlyPlayingAudioRef.current === audioDataUri) {
+            // If the same audio is clicked again, pause it
+            audioRef.current.pause();
+            currentlyPlayingAudioRef.current = null;
+            setAudioPlayingFor(null);
+        } else {
+            // Play new audio
+            audioRef.current.src = audioDataUri;
+            audioRef.current.play().catch(e => console.error("Audio playback failed:", e));
+            currentlyPlayingAudioRef.current = audioDataUri;
+            setAudioPlayingFor(timestamp);
         }
-      } catch (error) {
-        console.error("Error generating or playing speech:", error);
-        toast({
-          title: "Audio Error",
-          description: currentLang.ttsError,
-          variant: "destructive",
-        });
-      } finally {
-        setIsGeneratingAudio(false);
+    }
+  }, []);
+
+  useEffect(() => {
+      const audio = audioRef.current;
+      const handleAudioEnd = () => {
+          currentlyPlayingAudioRef.current = null;
+          setAudioPlayingFor(null);
+      };
+
+      if (audio) {
+          audio.addEventListener('ended', handleAudioEnd);
       }
-    };
 
-    getAndPlayAudio();
-  }, [translation, mode, isClient, toast, currentLang.ttsError]);
-
+      return () => {
+          if (audio) {
+              audio.removeEventListener('ended', handleAudioEnd);
+          }
+      };
+  }, []);
 
   // Initialize Speech Recognition
   useEffect(() => {
@@ -266,7 +271,11 @@ export default function MoodSpeak() {
     setTranslation(null);
 
     const userMessageTurn: ConversationTurn = { speaker: 'user', text: message, timestamp: Date.now() };
-    const historyForAI = conversationHistory.map(turn => ({ speaker: turn.speaker, text: turn.text }));
+    // Immediately add user message to history
+    setConversationHistory(prev => [...prev, userMessageTurn].slice(-MAX_CONVERSATION_TURNS * 2));
+    setMessage('');
+    
+    const historyForAI = [...conversationHistory, userMessageTurn].map(turn => ({ speaker: turn.speaker, text: turn.text }));
 
     try {
       const input: ToneTranslatorInput = {
@@ -275,34 +284,62 @@ export default function MoodSpeak() {
         username: username || undefined,
         conversationHistory: historyForAI,
       };
-      const result = await translateTone(input);
+      
+      // Get translation and audio in parallel
+      const translationPromise = translateTone(input);
+      const audioPromise = generateMoodSpeech({ text: (await translationPromise).translatedText, mood: mode });
+
+      const [result, audioResult] = await Promise.all([translationPromise, audioPromise]);
+
       setTranslation(result);
 
-      // Trigger emoji animation
       if (result.emoji) {
         setEmojiAnimation(result.emoji);
-        setTimeout(() => {
-          setEmojiAnimation(null);
-        }, 1500); // Animation duration: 1.5 seconds
+        setTimeout(() => setEmojiAnimation(null), 1500);
       }
 
-      const aiMessageTurn: ConversationTurn = { speaker: 'ai', text: result.translatedText, emoji: result.emoji, timestamp: Date.now() };
-      setConversationHistory(prev => [...prev, userMessageTurn, aiMessageTurn].slice(-MAX_CONVERSATION_TURNS * 2));
-      setMessage('');
+      const aiMessageTurn: ConversationTurn = { 
+        speaker: 'ai', 
+        text: result.translatedText, 
+        emoji: result.emoji, 
+        timestamp: Date.now(),
+        audioDataUri: audioResult.audioDataUri
+      };
+
+      // Replace user message with the full turn including AI response
+      setConversationHistory(prev => {
+        const newHistory = [...prev];
+        // Find the user message we just added
+        const userTurnIndex = newHistory.findIndex(t => t.timestamp === userMessageTurn.timestamp);
+        if (userTurnIndex !== -1) {
+            newHistory.splice(userTurnIndex, 1, userMessageTurn, aiMessageTurn);
+        } else {
+            // Fallback if something went wrong
+            newHistory.push(userMessageTurn, aiMessageTurn);
+        }
+        return newHistory.slice(-MAX_CONVERSATION_TURNS * 2);
+      });
+      
+      playAudio(audioResult.audioDataUri, aiMessageTurn.timestamp);
 
     } catch (error) {
-      console.error('Error translating message:', error);
+      console.error('Error in translation/audio generation:', error);
       toast({
-        title: "Translation Error",
+        title: "Error",
         description: currentLang.errorMessage,
         variant: "destructive",
       });
-      setTranslation({ translatedText: currentLang.errorMessage, emoji: '😅' });
-      setConversationHistory(prev => [...prev, userMessageTurn].slice(-MAX_CONVERSATION_TURNS * 2));
+       const errorTurn: ConversationTurn = { 
+        speaker: 'ai', 
+        text: currentLang.errorMessage, 
+        emoji: '😅', 
+        timestamp: Date.now()
+      };
+       setConversationHistory(prev => [...prev, errorTurn].slice(-MAX_CONVERSATION_TURNS * 2));
     } finally {
       setIsLoading(false);
     }
-  }, [message, mode, toast, currentLang, conversationHistory, username]);
+  }, [message, mode, toast, currentLang, conversationHistory, username, playAudio]);
 
   const handleModeChange = useCallback((newMode: Tone) => {
     setMode(newMode);
@@ -336,7 +373,6 @@ export default function MoodSpeak() {
   useEffect(() => {
     if (!isClient || !mountRef.current) return;
     
-    // Do not run three.js if username is not set
     if (!username) return;
 
     if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
@@ -347,8 +383,8 @@ export default function MoodSpeak() {
        rendererRef.current.dispose();
     }
     shapesRef.current.forEach(shape => {
-       shape.geometry.dispose();
-       (shape.material as THREE.Material).dispose();
+       if (shape.geometry) shape.geometry.dispose();
+       if (shape.material) (shape.material as THREE.Material).dispose();
      });
      shapesRef.current = [];
 
@@ -415,7 +451,7 @@ export default function MoodSpeak() {
     const animate = () => {
       animationFrameId.current = requestAnimationFrame(animate);
       const cam = cameraRef.current;
-      if (!cam) return;
+      if (!cam || !rendererRef.current) return;
 
       const vFOV = cam.fov * Math.PI / 180;
       const height = 2 * Math.tan(vFOV / 2) * cam.position.z;
@@ -460,7 +496,7 @@ export default function MoodSpeak() {
           shape.material.color.lerp(targetColor, 0.05);
         }
       });
-      renderer.render(scene, camera);
+      rendererRef.current.render(scene, camera);
     };
     animate();
 
@@ -471,10 +507,6 @@ export default function MoodSpeak() {
             cameraRef.current.aspect = width / height;
             cameraRef.current.updateProjectionMatrix();
             rendererRef.current.setSize(width, height);
-            // Re-check mobile view and adjust shape count if needed
-            const isMobile = width < 768;
-            const targetShapeCount = isMobile ? 6 : 10;
-            // You might want to add/remove shapes here if the count changes
         }
     };
     window.addEventListener('resize', handleResize);
@@ -571,36 +603,46 @@ export default function MoodSpeak() {
           </div>
 
           {/* Conversation History */}
-          {conversationHistory.length > 0 && (
-              <Card className="card-themed w-full max-w-2xl mt-16 sm:mt-20 mb-4 flex flex-col flex-grow overflow-hidden">
-                  <CardHeader className="p-3 flex-shrink-0">
-                      <CardTitle className={cn(
-                          "text-lg sm:text-xl text-primary",
-                          language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[Georgia,serif]'
-                      )}>{currentLang.historyTitle}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="p-0 flex-1 min-h-0">
-                      <ScrollArea className="h-full p-3">
-                          {conversationHistory.map((turn) => (
-                              <div key={turn.timestamp} className={`mb-3 p-3 rounded-md shadow-sm ${turn.speaker === 'user' ? 'bg-muted/30' : 'bg-primary/10'} ${language === 'ar' ? 'text-right' : 'text-left'}`}>
-                                  <p className={cn(
-                                    "font-semibold text-xs sm:text-sm mb-1 flex items-center",
-                                    turn.speaker === 'user' ? 'text-foreground/80' : 'text-primary',
-                                    language === 'ar' ? 'justify-end flex-row-reverse' : ''
-                                  )}>
-                                    <span className="mx-2">{turn.speaker === 'user' ? username : currentLang.ai}</span>
-                                    {turn.speaker === 'ai' && turn.emoji && <span>{turn.emoji}</span>}
-                                    {turn.speaker === 'ai' && (isGeneratingAudio ? <Loader2 className="h-4 w-4 animate-spin" /> : <Volume2 className="h-4 w-4" />)}
-                                  </p>
-                                  <p className="text-sm sm:text-base leading-relaxed">{turn.text}</p>
-                              </div>
-                          ))}
-                      </ScrollArea>
-                  </CardContent>
-              </Card>
-          )}
-          {conversationHistory.length === 0 && <div className="flex-grow"></div> /* Spacer if no history */}
-
+          <div className="w-full max-w-2xl mt-16 sm:mt-20 mb-4 flex flex-col flex-grow overflow-hidden">
+            {conversationHistory.length > 0 && (
+                <Card className="card-themed w-full h-full flex flex-col flex-grow overflow-hidden">
+                    <CardHeader className="p-3 flex-shrink-0">
+                        <CardTitle className={cn(
+                            "text-lg sm:text-xl text-primary",
+                            language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[Georgia,serif]'
+                        )}>{currentLang.historyTitle}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-0 flex-1 min-h-0">
+                        <ScrollArea className="h-full p-3">
+                            {conversationHistory.map((turn) => (
+                                <div key={turn.timestamp} className={`mb-3 p-3 rounded-md shadow-sm ${turn.speaker === 'user' ? 'bg-muted/30' : 'bg-primary/10'} ${language === 'ar' ? 'text-right' : 'text-left'}`}>
+                                    <p className={cn(
+                                      "font-semibold text-xs sm:text-sm mb-1 flex items-center",
+                                      turn.speaker === 'user' ? 'text-foreground/80' : 'text-primary',
+                                      language === 'ar' ? 'justify-end flex-row-reverse' : ''
+                                    )}>
+                                      <span className="mx-2">{turn.speaker === 'user' ? username : currentLang.ai}</span>
+                                      {turn.speaker === 'ai' && turn.emoji && <span>{turn.emoji}</span>}
+                                      {turn.speaker === 'ai' && turn.audioDataUri && (
+                                        <button onClick={() => playAudio(turn.audioDataUri!, turn.timestamp)} className="ml-2">
+                                            {audioPlayingFor === turn.timestamp ? <Volume2 className="h-4 w-4 text-accent" /> : <Play className="h-4 w-4" />}
+                                        </button>
+                                      )}
+                                    </p>
+                                    <p className="text-sm sm:text-base leading-relaxed">{turn.text}</p>
+                                </div>
+                            ))}
+                            {isLoading && (
+                               <div className="flex items-center justify-center p-4">
+                                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                               </div>
+                            )}
+                        </ScrollArea>
+                    </CardContent>
+                </Card>
+            )}
+          </div>
+          
 
           {/* Input and Control Area */}
           <div className="flex flex-col items-center gap-3 max-w-md w-full mt-auto pb-4">
@@ -644,7 +686,14 @@ export default function MoodSpeak() {
               className="btn-themed w-full text-sm md:text-base"
               size="lg"
             >
-              {isLoading ? currentToneDetails.loadingText(language) : currentToneDetails.buttonText(language)}
+              {isLoading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  {currentToneDetails.loadingText(language)}
+                </>
+              ) : (
+                currentToneDetails.buttonText(language)
+              )}
             </Button>
 
           </div>
