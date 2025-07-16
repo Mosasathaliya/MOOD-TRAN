@@ -12,6 +12,8 @@
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 
+export type Tone = 'happy' | 'angry' | 'sad' | 'excited' | 'motivated';
+
 const ConversationTurnSchema = z.object({
   speaker: z.enum(['user', 'ai']).describe('Who said the message (user or ai).'),
   text: z.string().describe('The content of the message.'),
@@ -19,7 +21,7 @@ const ConversationTurnSchema = z.object({
 
 const ToneTranslatorInputSchema = z.object({
   message: z.string().describe('The current message from the user to translate.'),
-  tone: z.enum(['happy', 'angry']).describe('The desired tone of the translated message.'),
+  tone: z.enum(['happy', 'angry', 'sad', 'excited', 'motivated']).describe('The desired tone of the translated message.'),
   conversationHistory: z.array(ConversationTurnSchema).optional().describe('The history of the conversation so far, up to the last 10 turns (20 messages). Each turn includes a user message and an AI response.'),
 });
 export type ToneTranslatorInput = z.infer<typeof ToneTranslatorInputSchema>;
@@ -41,6 +43,8 @@ const prompt = ai.definePrompt({
   prompt: `You are a helpful assistant that translates messages into a specified tone.
 Your primary task is to translate the LATEST user message based on the specified tone.
 If a conversation history is provided, use it for context to make your translation more relevant, but always focus on the latest message for the translation itself.
+
+The tone should be one of: happy, angry, sad, excited, motivated.
 
 {{#if conversationHistory}}
 Conversation History (recent turns):

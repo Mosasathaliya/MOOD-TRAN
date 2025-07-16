@@ -3,26 +3,68 @@
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
-import { translateTone, type ToneTranslatorInput, type ToneTranslatorOutput } from '@/ai/flows/tone-translator';
+import { translateTone, type Tone, type ToneTranslatorInput, type ToneTranslatorOutput } from '@/ai/flows/tone-translator';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Languages, Smile, Angry, Mic, MicOff } from 'lucide-react'; // Removed Volume2 as it's not used
+import { Languages, Mic, MicOff } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+type ToneOption = {
+  value: Tone;
+  label: (lang: 'en' | 'ar') => string;
+  description: (lang: 'en' | 'ar') => string;
+  buttonText: (lang: 'en' | 'ar') => string;
+  loadingText: (lang: 'en' | 'ar') => string;
+  title: (lang: 'en' | 'ar') => string;
+};
+
+const tones: ToneOption[] = [
+  { value: 'happy', 
+    label: lang => lang === 'en' ? 'Happy' : 'سعيد',
+    title: lang => lang === 'en' ? 'Happy Translator' : 'مترجم السعادة',
+    description: lang => lang === 'en' ? 'Type or speak a neutral or negative message and translate it into a positive, uplifting one!' : 'اكتب أو تحدث برسالة محايدة أو سلبية وحولها إلى رسالة إيجابية ملهمة!',
+    buttonText: lang => lang === 'en' ? 'Translate Happiness' : 'ترجمة السعادة',
+    loadingText: lang => lang === 'en' ? 'Spreading Joy...' : 'نشر الفرح...',
+  },
+  { value: 'angry', 
+    label: lang => lang === 'en' ? 'Angry' : 'غاضب',
+    title: lang => lang === 'en' ? 'Anger Translator' : 'مترجم الغضب',
+    description: lang => lang === 'en' ? 'Type or speak the polite or corporate quote here and translate it into the true message' : 'اكتب أو تحدث بالاقتباس المهذب أو الرسمي هنا وترجمه إلى الرسالة الحقيقية',
+    buttonText: lang => lang === 'en' ? 'Translate Anger' : 'ترجمة الغضب',
+    loadingText: lang => lang === 'en' ? 'Getting Angry...' : 'الشعور بالغضب...',
+  },
+  { value: 'sad', 
+    label: lang => lang === 'en' ? 'Sad' : 'حزين',
+    title: lang => lang === 'en' ? 'Sadness Translator' : 'مترجم الحزن',
+    description: lang => lang === 'en' ? 'Express your feelings in a more poetic or melancholic way.' : 'عبر عن مشاعرك بطريقة أكثر شاعرية أو حزنًا.',
+    buttonText: lang => lang === 'en' ? 'Translate Sadness' : 'ترجمة الحزن',
+    loadingText: lang => lang === 'en' ? 'Embracing Melancholy...' : 'احتضان الكآبة...',
+  },
+  { value: 'excited', 
+    label: lang => lang === 'en' ? 'Excited' : 'متحمس',
+    title: lang => lang === 'en' ? 'Excitement Translator' : 'مترجم الحماس',
+    description: lang => lang === 'en' ? 'Turn any message into an energetic and enthusiastic announcement!' : 'حوّل أي رسالة إلى إعلان مليء بالطاقة والحماس!',
+    buttonText: lang => lang === 'en' ? 'Translate Excitement' : 'ترجمة الحماس',
+    loadingText: lang => lang === 'en' ? 'Building Hype...' : 'بناء الضجيج...',
+  },
+  { value: 'motivated', 
+    label: lang => lang === 'en' ? 'Motivated' : 'متحفز',
+    title: lang => lang === 'en' ? 'Motivation Translator' : 'مترجم التحفيز',
+    description: lang => lang === 'en' ? 'Transform your ideas into powerful, inspiring calls to action.' : 'حوّل أفكارك إلى دعوات ملهمة وقوية للعمل.',
+    buttonText: lang => lang => 'Translate Motivation',
+    loadingText: lang => lang === 'en' ? 'Inspiring Action...' : 'إلهام العمل...',
+  },
+];
+
 
 // Content dictionary for multilingual support
 const content = {
   en: {
-    title: (mode: 'happy' | 'angry') => (mode === 'happy' ? 'Happy Translator' : 'Anger Translator'),
-    description: (mode: 'happy' | 'angry') => (mode === 'happy'
-      ? 'Type or speak a neutral or negative message and translate it into a positive, uplifting one!'
-      : 'Type or speak the polite or corporate quote here and translate it into the true message'),
-    placeholder: 'Type or speak your message...',
-    buttonText: (mode: 'happy' | 'angry') => (mode === 'happy' ? 'Translate Happiness' : 'Translate Anger'),
-    loadingText: (mode: 'happy' | 'angry') => (mode === 'happy' ? 'Spreading Joy...' : 'Getting Angry...'),
-    switchMode: (mode: 'happy' | 'angry') => `Switch to ${mode === 'happy' ? 'Angry' : 'Happy'}`,
+    selectTone: 'Select a Tone',
     switchLanguage: 'عربي',
     alertMessage: "Please enter or speak a message to translate!",
     errorMessage: "Oops! Something went wrong...",
@@ -34,16 +76,10 @@ const content = {
     ai: "AI",
     micPermissionDenied: "Microphone permission denied. Please enable it in your browser settings.",
     speechNotSupported: "Speech recognition is not supported by your browser.",
+    placeholder: 'Type or speak your message...',
   },
   ar: {
-    title: (mode: 'happy' | 'angry') => (mode === 'happy' ? 'مترجم السعادة' : 'مترجم الغضب'),
-    description: (mode: 'happy' | 'angry') => (mode === 'happy'
-      ? 'اكتب أو تحدث برسالة محايدة أو سلبية وحولها إلى رسالة إيجابية ملهمة!'
-      : 'اكتب أو تحدث بالاقتباس المهذب أو الرسمي هنا وترجمه إلى الرسالة الحقيقية'),
-    placeholder: 'اكتب أو تحدث برسالتك...',
-    buttonText: (mode: 'happy' | 'angry') => (mode === 'happy' ? 'ترجمة السعادة' : 'ترجمة الغضب'),
-    loadingText: (mode: 'happy' | 'angry') => (mode === 'happy' ? 'نشر الفرح...' : 'الشعور بالغضب...'),
-    switchMode: (mode: 'happy' | 'angry') => `التبديل إلى ${mode === 'happy' ? 'الغضب' : 'السعادة'}`,
+    selectTone: 'اختر نبرة',
     switchLanguage: 'English',
     alertMessage: "!الرجاء إدخال أو التحدث برسالة لترجمتها",
     errorMessage: "...عفوًا! حدث خطأ ما",
@@ -55,6 +91,7 @@ const content = {
     ai: "الذكاء الاصطناعي",
     micPermissionDenied: "تم رفض إذن الميكروفون. يرجى تمكينه في إعدادات المتصفح الخاص بك.",
     speechNotSupported: "خاصية التعرف على الكلام غير مدعومة من قبل متصفحك.",
+    placeholder: 'اكتب أو تحدث برسالتك...',
   }
 };
 
@@ -80,7 +117,7 @@ export default function MoodSpeak() {
   const [translation, setTranslation] = useState<ToneTranslatorOutput | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const [mode, setMode] = useState<'happy' | 'angry'>('happy');
+  const [mode, setMode] = useState<Tone>('happy');
   const [language, setLanguage] = useState<'en' | 'ar'>('en');
   const [isClient, setIsClient] = useState(false);
   const [conversationHistory, setConversationHistory] = useState<ConversationTurn[]>([]);
@@ -88,6 +125,7 @@ export default function MoodSpeak() {
   const { toast } = useToast();
 
   const currentLang = content[language];
+  const currentToneDetails = tones.find(t => t.value === mode) || tones[0];
 
   useEffect(() => {
     setIsClient(true);
@@ -225,12 +263,9 @@ export default function MoodSpeak() {
     }
   }, [message, mode, toast, currentLang, conversationHistory]);
 
-  const toggleMode = useCallback(() => {
-    setMode(prevMode => {
-      const newMode = prevMode === 'happy' ? 'angry' : 'happy';
-      setTranslation(null); 
-      return newMode;
-    });
+  const handleModeChange = useCallback((newMode: Tone) => {
+    setMode(newMode);
+    setTranslation(null); 
   }, []);
 
   const toggleLanguage = useCallback(() => {
@@ -277,24 +312,38 @@ export default function MoodSpeak() {
     mountRef.current.appendChild(renderer.domElement);
 
     const isMobileView = window.innerWidth < 768; // md breakpoint
-    const numShapes = isMobileView ? 6 : 10; // Fewer shapes for mobile
+    const numShapes = isMobileView ? 6 : 10;
     
     const shapes: THREE.Mesh[] = [];
     
     const computedStyle = getComputedStyle(document.documentElement);
-    const happyPrimaryColorString = computedStyle.getPropertyValue('--happy-primary').trim();
-    const angryPrimaryColorString = computedStyle.getPropertyValue('--angry-primary').trim();
-
-    const happyColor = new THREE.Color(happyPrimaryColorString ? `hsl(${happyPrimaryColorString})` : '#90EE90');
-    const angryColor = new THREE.Color(angryPrimaryColorString ? `hsl(${angryPrimaryColorString})` : '#FF4444');
-
+    const primaryColorString = computedStyle.getPropertyValue(`--${mode}-primary`).trim();
+    const primaryColor = new THREE.Color(primaryColorString ? `hsl(${primaryColorString})` : '#FFFFFF');
 
     for (let i = 0; i < numShapes; i++) {
-      const geometry = Math.random() > 0.5
-         ? new THREE.CircleGeometry(0.3 + Math.random() * 0.2, 16)
-         : new THREE.TetrahedronGeometry(0.3 + Math.random() * 0.2);
+        let geometry;
+        switch(mode) {
+          case 'happy':
+            geometry = Math.random() > 0.5 ? new THREE.CircleGeometry(0.3 + Math.random() * 0.2, 16) : new THREE.TetrahedronGeometry(0.3 + Math.random() * 0.2);
+            break;
+          case 'angry':
+            geometry = new THREE.OctahedronGeometry(0.3 + Math.random() * 0.2, 0); // Sharp edges
+            break;
+          case 'sad':
+            geometry = new THREE.TorusGeometry(0.3 + Math.random() * 0.1, 0.1, 8, 20); // Ring / ripple
+            break;
+          case 'excited':
+            geometry = new THREE.IcosahedronGeometry(0.3 + Math.random() * 0.2, 0); // Star-like
+            break;
+          case 'motivated':
+            geometry = new THREE.ConeGeometry(0.3 + Math.random() * 0.1, 0.8, 8); // Upward pointing cone
+            break;
+          default:
+            geometry = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+        }
+
       const material = new THREE.MeshBasicMaterial({
-        color: mode === 'happy' ? happyColor : angryColor,
+        color: primaryColor,
         transparent: true,
         opacity: 0.3 + Math.random() * 0.3,
         side: THREE.DoubleSide,
@@ -302,8 +351,9 @@ export default function MoodSpeak() {
       const shape = new THREE.Mesh(geometry, material);
       shape.position.set((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 2);
       shape.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+      const moveSpeedMultiplier = mode === 'excited' ? 0.03 : 0.015;
       shape.userData.rotationSpeed = { x: (Math.random() - 0.5) * 0.01, y: (Math.random() - 0.5) * 0.01, z: (Math.random() - 0.5) * 0.01 };
-      shape.userData.moveSpeed = { x: (Math.random() - 0.5) * 0.015, y: (Math.random() - 0.5) * 0.015 };
+      shape.userData.moveSpeed = { x: (Math.random() - 0.5) * moveSpeedMultiplier, y: (Math.random() - 0.5) * moveSpeedMultiplier };
       shapes.push(shape);
       scene.add(shape);
     }
@@ -314,10 +364,8 @@ export default function MoodSpeak() {
       const cam = cameraRef.current;
       if (!cam) return;
 
-      // Calculate camera bounds based on current FOV and aspect ratio
-      // This gives us approximate visible world coordinates at z=0
-      const vFOV = cam.fov * Math.PI / 180; // convert vertical fov to radians
-      const height = 2 * Math.tan(vFOV / 2) * cam.position.z; // visible height at z=0 plane if camera is at cam.position.z
+      const vFOV = cam.fov * Math.PI / 180;
+      const height = 2 * Math.tan(vFOV / 2) * cam.position.z;
       const width = height * cam.aspect;
       const cameraBounds = {
           left: -width / 2,
@@ -327,24 +375,30 @@ export default function MoodSpeak() {
       };
       
       shapesRef.current.forEach(shape => {
-        shape.rotation.x += shape.userData.rotationSpeed.x;
-        shape.rotation.y += shape.userData.rotationSpeed.y;
-        shape.rotation.z += shape.userData.rotationSpeed.z;
-        shape.position.x += shape.userData.moveSpeed.x;
-        shape.position.y += shape.userData.moveSpeed.y;
+        if(mode === 'sad') {
+             shape.rotation.x += shape.userData.rotationSpeed.x * 0.1; // Slower rotation
+             shape.rotation.y += shape.userData.rotationSpeed.y * 0.1;
+             shape.position.y += shape.userData.moveSpeed.y * 0.2; // Drifting downwards
+        } else {
+            shape.rotation.x += shape.userData.rotationSpeed.x;
+            shape.rotation.y += shape.userData.rotationSpeed.y;
+            shape.rotation.z += shape.userData.rotationSpeed.z;
+            shape.position.x += shape.userData.moveSpeed.x;
+            shape.position.y += shape.userData.moveSpeed.y;
+        }
 
-        const wrapMargin = 1; // How far outside the view before wrapping
+        const wrapMargin = 1;
 
         if (shape.position.x > cameraBounds.right + wrapMargin) shape.position.x = cameraBounds.left - wrapMargin;
         if (shape.position.x < cameraBounds.left - wrapMargin) shape.position.x = cameraBounds.right + wrapMargin;
         if (shape.position.y > cameraBounds.top + wrapMargin) shape.position.y = cameraBounds.bottom - wrapMargin;
         if (shape.position.y < cameraBounds.bottom - wrapMargin) shape.position.y = cameraBounds.top + wrapMargin;
 
-        const scale = 1 + Math.sin(Date.now() * 0.001 + shape.id * 0.1) * 0.05; // Slightly desync wobble
+        const scale = 1 + Math.sin(Date.now() * 0.001 + shape.id * 0.1) * 0.05;
         shape.scale.set(scale, scale, scale);
       });
 
-      const targetColor = mode === 'happy' ? happyColor : angryColor;
+      const targetColor = new THREE.Color(primaryColorString ? `hsl(${primaryColorString})` : '#FFFFFF');
       shapesRef.current.forEach(shape => {
         if (shape.material instanceof THREE.MeshBasicMaterial) {
           shape.material.color.lerp(targetColor, 0.05);
@@ -365,7 +419,6 @@ export default function MoodSpeak() {
     };
     window.addEventListener('resize', handleResize);
     handleResize(); 
-
 
     return () => {
       window.removeEventListener('resize', handleResize);
@@ -398,13 +451,20 @@ export default function MoodSpeak() {
       )}>
 
         <div className={cn(
-          "absolute top-4 sm:top-5 flex flex-wrap sm:flex-nowrap gap-2",
+          "absolute top-4 sm:top-5 flex flex-wrap sm:flex-nowrap gap-2 items-center",
           language === 'ar' ? 'left-4 sm:left-5' : 'right-4 sm:right-5'
         )}>
-          <Button onClick={toggleMode} variant="outline" size="sm" className="btn-themed min-w-[100px] sm:min-w-[120px]">
-            {mode === 'happy' ? <Angry className="mr-2 h-4 w-4" /> : <Smile className="mr-2 h-4 w-4" />}
-            {currentLang.switchMode(mode)}
-          </Button>
+           <Select value={mode} onValueChange={(v) => handleModeChange(v as Tone)}>
+            <SelectTrigger className="btn-themed min-w-[120px] sm:min-w-[140px] h-9">
+              <SelectValue placeholder={currentLang.selectTone} />
+            </SelectTrigger>
+            <SelectContent>
+              {tones.map(t => (
+                <SelectItem key={t.value} value={t.value}>{t.label(language)}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
           <Button onClick={toggleLanguage} variant="outline" size="sm" className="btn-themed min-w-[90px] sm:min-w-[100px]">
             <Languages className="mr-2 h-4 w-4" />
             {currentLang.switchLanguage}
@@ -447,10 +507,10 @@ export default function MoodSpeak() {
              "text-xl sm:text-2xl md:text-3xl font-bold uppercase tracking-wider mb-1 text-primary",
               language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[Georgia,serif]'
            )}>
-             {currentLang.title(mode)}
+             {currentToneDetails.title(language)}
            </h1>
           <p className="text-xs md:text-sm text-foreground/80 mb-3 max-w-sm leading-relaxed">
-            {currentLang.description(mode)}
+            {currentToneDetails.description(language)}
           </p>
 
           <div className="flex w-full items-center gap-2">
@@ -483,7 +543,7 @@ export default function MoodSpeak() {
             className="btn-themed w-full text-sm md:text-base"
             size="lg"
           >
-            {isLoading ? currentLang.loadingText(mode) : currentLang.buttonText(mode)}
+            {isLoading ? currentToneDetails.loadingText(language) : currentToneDetails.buttonText(language)}
           </Button>
 
           {/* Current Translation Output (if any, otherwise hidden by history) */}
@@ -505,4 +565,3 @@ export default function MoodSpeak() {
     </div>
   );
 }
-    

@@ -43,6 +43,33 @@
     --angry-card-background: 0 0% 15%; /* Slightly lighter dark gray */
     --angry-border: 0 80% 40%; /* Darker red border */
 
+    /* Sad theme variables */
+    --sad-background: 240 10% 15%; /* Dark blue */
+    --sad-foreground: 240 20% 80%; /* Light gray-blue text */
+    --sad-primary: 220 80% 70%; /* Muted light blue */
+    --sad-primary-foreground: 240 10% 10%; /* Dark blue text on primary */
+    --sad-accent: 260 50% 60%; /* Muted purple accent */
+    --sad-card-background: 240 10% 20%;
+    --sad-border: 220 50% 50%;
+
+    /* Excited theme variables */
+    --excited-background: 30 100% 15%; /* Dark orange */
+    --excited-foreground: 30 100% 90%; /* Light orange text */
+    --excited-primary: 45 100% 60%; /* Bright yellow */
+    --excited-primary-foreground: 30 100% 10%; /* Dark orange text */
+    --excited-accent: 330 100% 60%; /* Hot pink accent */
+    --excited-card-background: 30 100% 20%;
+    --excited-border: 45 80% 50%;
+
+    /* Motivated theme variables */
+    --motivated-background: 210 50% 20%; /* Deep blue */
+    --motivated-foreground: 210 50% 95%; /* Almost white text */
+    --motivated-primary: 180 100% 45%; /* Cyan / Aqua */
+    --motivated-primary-foreground: 210 50% 10%; /* Dark blue text */
+    --motivated-accent: 0 0% 100%; /* White accent */
+    --motivated-card-background: 210 50% 25%;
+    --motivated-border: 180 80% 40%;
+
     /* Fonts */
     --font-en: "Times New Roman", Times, serif;
     --font-ar: Arial, Helvetica, sans-serif;
@@ -83,7 +110,6 @@
     --border: var(--happy-border);
     --input: var(--happy-border);
     --ring: var(--happy-primary);
-    /* Add other variables as needed */
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
   }
@@ -99,7 +125,51 @@
     --border: var(--angry-border);
     --input: var(--angry-border);
     --ring: var(--angry-primary);
-    /* Add other variables as needed */
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
+
+  body[data-theme='sad'] {
+    --background: var(--sad-background);
+    --foreground: var(--sad-foreground);
+    --primary: var(--sad-primary);
+    --primary-foreground: var(--sad-primary-foreground);
+    --accent: var(--sad-accent);
+    --card: var(--sad-card-background);
+    --card-foreground: var(--sad-foreground);
+    --border: var(--sad-border);
+    --input: var(--sad-border);
+    --ring: var(--sad-primary);
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
+  
+  body[data-theme='excited'] {
+    --background: var(--excited-background);
+    --foreground: var(--excited-foreground);
+    --primary: var(--excited-primary);
+    --primary-foreground: var(--excited-primary-foreground);
+    --accent: var(--excited-accent);
+    --card: var(--excited-card-background);
+    --card-foreground: var(--excited-foreground);
+    --border: var(--excited-border);
+    --input: var(--excited-border);
+    --ring: var(--excited-primary);
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
+
+  body[data-theme='motivated'] {
+    --background: var(--motivated-background);
+    --foreground: var(--motivated-foreground);
+    --primary: var(--motivated-primary);
+    --primary-foreground: var(--motivated-primary-foreground);
+    --accent: var(--motivated-accent);
+    --card: var(--motivated-card-background);
+    --card-foreground: var(--motivated-foreground);
+    --border: var(--motivated-border);
+    --input: var(--motivated-border);
+    --ring: var(--motivated-primary);
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
   }
