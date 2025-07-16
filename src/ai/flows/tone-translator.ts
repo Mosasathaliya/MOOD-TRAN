@@ -55,18 +55,14 @@ Your response MUST be in English.
 Conversation History (recent turns):
 {{#each conversationHistory}}
 {{#if this.text}}
-  {{#if ../username}}
-    {{#if (eq this.speaker 'user')}}
+  {{#if (eq this.speaker 'user')}}
+    {{#if ../username}}
       {{../username}}: {{this.text}}
     {{else}}
-      AI: {{this.text}}
+      user: {{this.text}}
     {{/if}}
   {{else}}
-    {{#if (eq this.speaker 'user')}}
-      user: {{this.text}}
-    {{else}}
-      ai: {{this.text}}
-    {{/if}}
+    AI: {{this.text}}
   {{/if}}
 {{/if}}
 {{/each}}
