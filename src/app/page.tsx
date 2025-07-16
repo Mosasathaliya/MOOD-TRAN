@@ -23,35 +23,35 @@ type ToneOption = {
 };
 
 const tones: ToneOption[] = [
-  { value: 'happy', 
+  { value: 'happy',
     label: lang => lang === 'en' ? 'Happy' : 'سعيد',
     title: lang => lang === 'en' ? 'Happy Translator' : 'مترجم السعادة',
     description: lang => lang === 'en' ? 'Type or speak a neutral or negative message and translate it into a positive, uplifting one!' : 'اكتب أو تحدث برسالة محايدة أو سلبية وحولها إلى رسالة إيجابية ملهمة!',
     buttonText: lang => lang === 'en' ? 'Translate Happiness' : 'ترجمة السعادة',
     loadingText: lang => lang === 'en' ? 'Spreading Joy...' : 'نشر الفرح...',
   },
-  { value: 'angry', 
+  { value: 'angry',
     label: lang => lang === 'en' ? 'Angry' : 'غاضب',
     title: lang => lang === 'en' ? 'Anger Translator' : 'مترجم الغضب',
     description: lang => lang === 'en' ? 'Type or speak the polite or corporate quote here and translate it into the true message' : 'اكتب أو تحدث بالاقتباس المهذب أو الرسمي هنا وترجمه إلى الرسالة الحقيقية',
     buttonText: lang => lang === 'en' ? 'Translate Anger' : 'ترجمة الغضب',
     loadingText: lang => lang === 'en' ? 'Getting Angry...' : 'الشعور بالغضب...',
   },
-  { value: 'sad', 
+  { value: 'sad',
     label: lang => lang === 'en' ? 'Sad' : 'حزين',
     title: lang => lang === 'en' ? 'Sadness Translator' : 'مترجم الحزن',
     description: lang => lang === 'en' ? 'Express your feelings in a more poetic or melancholic way.' : 'عبر عن مشاعرك بطريقة أكثر شاعرية أو حزنًا.',
     buttonText: lang => lang === 'en' ? 'Translate Sadness' : 'ترجمة الحزن',
     loadingText: lang => lang === 'en' ? 'Embracing Melancholy...' : 'احتضان الكآبة...',
   },
-  { value: 'excited', 
+  { value: 'excited',
     label: lang => lang === 'en' ? 'Excited' : 'متحمس',
     title: lang => lang === 'en' ? 'Excitement Translator' : 'مترجم الحماس',
     description: lang => lang === 'en' ? 'Turn any message into an energetic and enthusiastic announcement!' : 'حوّل أي رسالة إلى إعلان مليء بالطاقة والحماس!',
     buttonText: lang => lang === 'en' ? 'Translate Excitement' : 'ترجمة الحماس',
     loadingText: lang => lang === 'en' ? 'Building Hype...' : 'بناء الضجيج...',
   },
-  { value: 'motivated', 
+  { value: 'motivated',
     label: lang => lang === 'en' ? 'Motivated' : 'متحفز',
     title: lang => lang === 'en' ? 'Motivation Translator' : 'مترجم التحفيز',
     description: lang => lang === 'en' ? 'Transform your ideas into powerful, inspiring calls to action.' : 'حوّل أفكارك إلى دعوات ملهمة وقوية للعمل.',
@@ -211,11 +211,11 @@ export default function MoodSpeak() {
       speechRecognitionRef.current.stop();
     } else {
       try {
-        speechRecognitionRef.current.lang = language; 
+        speechRecognitionRef.current.lang = language;
         speechRecognitionRef.current.start();
       } catch (e) {
          console.error("Error starting speech recognition:", e);
-         setIsListening(false); 
+         setIsListening(false);
          toast({ title: "Mic Error", description: "Could not start microphone.", variant: "destructive"});
       }
     }
@@ -242,6 +242,7 @@ export default function MoodSpeak() {
         message,
         tone: mode,
         conversationHistory: historyForAI,
+        language: language,
       };
       const result = await translateTone(input);
       setTranslation(result);
@@ -256,7 +257,7 @@ export default function MoodSpeak() {
 
       const aiMessageTurn: ConversationTurn = { speaker: 'ai', text: result.translatedText, emoji: result.emoji, timestamp: Date.now() };
       setConversationHistory(prev => [...prev, userMessageTurn, aiMessageTurn].slice(-MAX_CONVERSATION_TURNS * 2));
-      setMessage(''); 
+      setMessage('');
 
     } catch (error) {
       console.error('Error translating message:', error);
@@ -270,11 +271,11 @@ export default function MoodSpeak() {
     } finally {
       setIsLoading(false);
     }
-  }, [message, mode, toast, currentLang, conversationHistory]);
+  }, [message, mode, toast, currentLang, conversationHistory, language]);
 
   const handleModeChange = useCallback((newMode: Tone) => {
     setMode(newMode);
-    setTranslation(null); 
+    setTranslation(null);
   }, []);
 
   const toggleLanguage = useCallback(() => {
@@ -322,11 +323,11 @@ export default function MoodSpeak() {
 
     const isMobileView = window.innerWidth < 768; // md breakpoint
     const numShapes = isMobileView ? 6 : 10;
-    
+
     const shapes: THREE.Mesh[] = [];
-    
+
     const computedStyle = getComputedStyle(document.documentElement);
-    const primaryColorString = computedStyle.getPropertyValue(`--${mode}-primary`).trim();
+    const primaryColorString = computedStyle.getPropertyValue(`--primary`).trim();
     const primaryColor = new THREE.Color(primaryColorString ? `hsl(${primaryColorString})` : '#FFFFFF');
 
     for (let i = 0; i < numShapes; i++) {
@@ -382,7 +383,7 @@ export default function MoodSpeak() {
           bottom: -height / 2,
           top: height / 2,
       };
-      
+
       shapesRef.current.forEach(shape => {
         if(mode === 'sad') {
              shape.rotation.x += shape.userData.rotationSpeed.x * 0.1; // Slower rotation
@@ -407,7 +408,10 @@ export default function MoodSpeak() {
         shape.scale.set(scale, scale, scale);
       });
 
-      const targetColor = new THREE.Color(primaryColorString ? `hsl(${primaryColorString})` : '#FFFFFF');
+      const currentStyle = getComputedStyle(document.documentElement);
+      const newPrimaryColorString = currentStyle.getPropertyValue(`--primary`).trim();
+      const targetColor = new THREE.Color(newPrimaryColorString ? `hsl(${newPrimaryColorString})` : '#FFFFFF');
+
       shapesRef.current.forEach(shape => {
         if (shape.material instanceof THREE.MeshBasicMaterial) {
           shape.material.color.lerp(targetColor, 0.05);
@@ -427,7 +431,7 @@ export default function MoodSpeak() {
         }
     };
     window.addEventListener('resize', handleResize);
-    handleResize(); 
+    handleResize();
 
     return () => {
       window.removeEventListener('resize', handleResize);
@@ -445,7 +449,7 @@ export default function MoodSpeak() {
       shapesRef.current = [];
       if(sceneRef.current) sceneRef.current.clear();
     };
-  }, [isClient, mode]); 
+  }, [isClient, mode]);
 
 
   if (!isClient) return null;
@@ -453,7 +457,7 @@ export default function MoodSpeak() {
   return (
     <div className="relative w-screen h-screen overflow-hidden flex flex-col">
       <div ref={mountRef} className="absolute inset-0 z-0" />
-      
+
       {/* Emoji Animation */}
       {emojiAnimation && (
         <div className="absolute inset-0 z-50 flex items-center justify-center pointer-events-none">
@@ -563,7 +567,7 @@ export default function MoodSpeak() {
           </Button>
 
           {/* Current Translation Output (if any, otherwise hidden by history) */}
-          {translation && conversationHistory.length === 0 && ( 
+          {translation && conversationHistory.length === 0 && (
             <Card className="card-themed w-full mt-4 p-3 sm:p-4">
               <CardContent className="p-0 flex flex-col items-center gap-3">
                  <p className={cn(
