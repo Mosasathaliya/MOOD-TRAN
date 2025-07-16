@@ -8,6 +8,7 @@
  * - MoodToSpeechOutput - The return type for the generateMoodSpeech function.
  */
 
+import { ElevenLabsClient } from '@elevenlabs/elevenlabs-js';
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import wav from 'wav';
@@ -27,6 +28,11 @@ export type MoodToSpeechOutput = z.infer<typeof MoodToSpeechOutputSchema>;
 export async function generateMoodSpeech(input: MoodToSpeechInput): Promise<MoodToSpeechOutput> {
   return moodToSpeechFlow(input);
 }
+
+const elevenlabs = new ElevenLabsClient({
+  apiKey: process.env.ELEVENLABS_API_KEY,
+});
+
 
 // Map moods to specific prebuilt voices
 const moodToVoiceMap: Record<Tone, string> = {
@@ -72,28 +78,20 @@ const moodToSpeechFlow = ai.defineFlow(
   },
   async ({ text, mood }) => {
     const voiceName = moodToVoiceMap[mood] || 'Algenib'; // Default to a neutral voice
-
-    const { media } = await ai.generate({
-      model: 'googleai/gemini-2.5-flash-preview-tts',
-      config: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName },
-          },
-        },
-      },
-      prompt: text,
+    const audioStream = await elevenlabs.generate({
+      text: text,
+      voice: voiceName,
+      model_id: 'eleven_multilingual_v2', // Or other model based on your needs
     });
 
-    if (!media) {
-      throw new Error('No audio media was returned from the TTS model.');
+    const chunks: Buffer[] = [];
+    for await (const chunk of audioStream) {
+      chunks.push(chunk);
     }
-    // The returned data is raw PCM, so we need to convert it to a WAV file
-    const audioBuffer = Buffer.from(
-      media.url.substring(media.url.indexOf(',') + 1),
-      'base64'
-    );
+
+    const audioBuffer = Buffer.concat(chunks);
+
+    // Assuming the audio is already in a format compatible with `toWav` (e.g., 16-bit PCM)
     const wavBase64 = await toWav(audioBuffer);
 
     return {
