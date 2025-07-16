@@ -9,6 +9,7 @@
  */
 
 import { ai } from '@/ai/genkit';
+import { googleAI } from '@genkit-ai/googleai';
 import { z } from 'genkit';
 import wav from 'wav';
 import type { Tone } from './tone-translator';
@@ -74,7 +75,7 @@ const moodToSpeechFlow = ai.defineFlow(
     const voiceName = moodToVoiceMap[mood] || 'Algenib'; // Default to a neutral voice
 
     const { media } = await ai.generate({
-      model: 'googleai/gemini-1.5-flash-tts',
+      model: googleAI.model('tts-1'),
       config: {
         responseModalities: ['AUDIO'],
         speechConfig: {
