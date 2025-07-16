@@ -55,15 +55,7 @@ Your response MUST be in English.
 Conversation History (recent turns):
 {{#each conversationHistory}}
 {{#if this.text}}
-  {{#if (eq this.speaker 'user')}}
-    {{#if ../username}}
-      {{../username}}: {{this.text}}
-    {{else}}
-      user: {{this.text}}
-    {{/if}}
-  {{else}}
-    AI: {{this.text}}
-  {{/if}}
+{{this.speaker}}: {{this.text}}
 {{/if}}
 {{/each}}
 ---
@@ -74,9 +66,6 @@ Also provide an emoji that corresponds to the tone.
 
 Output format: JSON
 `,
-  helpers: {
-    eq: (a: string, b: string) => a === b,
-  },
 });
 
 const toneTranslatorFlow = ai.defineFlow(
