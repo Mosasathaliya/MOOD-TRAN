@@ -54,10 +54,20 @@ Your response MUST be in English.
 {{#if conversationHistory}}
 Conversation History (recent turns):
 {{#each conversationHistory}}
-{{#if ../username}}
-{{#if (eq this.speaker "user")}}{{../username}}{{else}}AI{{/if}}: {{this.text}}
-{{else}}
-{{this.speaker}}: {{this.text}}
+{{#if this.text}}
+  {{#if ../username}}
+    {{#if (isUserSpeaker this)}}
+      {{../username}}: {{this.text}}
+    {{else}}
+      AI: {{this.text}}
+    {{/if}}
+  {{else}}
+    {{#if (isUserSpeaker this)}}
+      user: {{this.text}}
+    {{else}}
+      ai: {{this.text}}
+    {{/if}}
+  {{/if}}
 {{/if}}
 {{/each}}
 ---
@@ -68,6 +78,9 @@ Also provide an emoji that corresponds to the tone.
 
 Output format: JSON
 `,
+  helpers: {
+    isUserSpeaker: (turn: z.infer<typeof ConversationTurnSchema>) => turn.speaker === 'user',
+  }
 });
 
 const toneTranslatorFlow = ai.defineFlow(
