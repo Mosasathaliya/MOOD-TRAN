@@ -74,7 +74,7 @@ const moodToSpeechFlow = ai.defineFlow(
     const voiceName = moodToVoiceMap[mood] || 'Algenib'; // Default to a neutral voice
 
     const { media } = await ai.generate({
-      model: 'googleai/gemini-1.5-flash-tts',
+      model: 'googleai/gemini-1.5-flash-tts-preview',
       config: {
         responseModalities: ['AUDIO'],
         speechConfig: {
