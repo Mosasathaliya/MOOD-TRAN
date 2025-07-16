@@ -7,11 +7,12 @@ import { translateTone, type Tone, type ToneTranslatorInput, type ToneTranslator
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Languages, Mic, MicOff } from 'lucide-react';
+import { Languages, Mic, MicOff, User } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from '@/components/ui/label';
 
 type ToneOption = {
   value: Tone;
@@ -77,6 +78,10 @@ const content = {
     micPermissionDenied: "Microphone permission denied. Please enable it in your browser settings.",
     speechNotSupported: "Speech recognition is not supported by your browser.",
     placeholder: 'Type or speak your message...',
+    usernamePrompt: "What should we call you?",
+    usernamePlaceholder: "Enter your name...",
+    saveName: "Save Name",
+    nameRequired: "Please enter a name to continue.",
   },
   ar: {
     selectTone: 'اختر نبرة',
@@ -92,10 +97,14 @@ const content = {
     micPermissionDenied: "تم رفض إذن الميكروفون. يرجى تمكينه في إعدادات المتصفح الخاص بك.",
     speechNotSupported: "خاصية التعرف على الكلام غير مدعومة من قبل متصفحك.",
     placeholder: 'اكتب أو تحدث برسالتك...',
+    usernamePrompt: "ماذا ينبغي أن ندعوك؟",
+    usernamePlaceholder: "أدخل أسمك...",
+    saveName: "حفظ الاسم",
+    nameRequired: "الرجاء إدخال اسم للمتابعة.",
   }
 };
 
-const MAX_CONVERSATION_TURNS = 10; // 10 turns = 20 messages (user + AI)
+const MAX_CONVERSATION_TURNS = 30; // 30 turns = 60 messages (user + AI)
 
 interface ConversationTurn {
   speaker: 'user' | 'ai';
@@ -122,6 +131,9 @@ export default function MoodSpeak() {
   const [isClient, setIsClient] = useState(false);
   const [conversationHistory, setConversationHistory] = useState<ConversationTurn[]>([]);
   const [emojiAnimation, setEmojiAnimation] = useState<string | null>(null);
+  const [username, setUsername] = useState<string | null>(null);
+  const [tempUsername, setTempUsername] = useState('');
+
 
   const { toast } = useToast();
 
@@ -130,6 +142,10 @@ export default function MoodSpeak() {
 
   useEffect(() => {
     setIsClient(true);
+    const storedUsername = localStorage.getItem('moodspeak_username');
+    if (storedUsername) {
+      setUsername(storedUsername);
+    }
   }, []);
 
   // Speech Synthesis
@@ -138,7 +154,6 @@ export default function MoodSpeak() {
     try {
       const utterance = new SpeechSynthesisUtterance(text);
       // The AI response is always English, so we set lang to 'en-US' for TTS.
-      // We can still use the `language` state for user speech recognition.
       utterance.lang = 'en-US';
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(utterance);
@@ -243,6 +258,7 @@ export default function MoodSpeak() {
       const input: ToneTranslatorInput = {
         message,
         tone: mode,
+        username: username || undefined,
         conversationHistory: historyForAI,
       };
       const result = await translateTone(input);
@@ -272,7 +288,7 @@ export default function MoodSpeak() {
     } finally {
       setIsLoading(false);
     }
-  }, [message, mode, toast, currentLang, conversationHistory]);
+  }, [message, mode, toast, currentLang, conversationHistory, username]);
 
   const handleModeChange = useCallback((newMode: Tone) => {
     setMode(newMode);
@@ -285,6 +301,15 @@ export default function MoodSpeak() {
       speechRecognitionRef.current.lang = language === 'en' ? 'ar' : 'en';
     }
   }, [language]);
+  
+  const handleSaveUsername = () => {
+    if (!tempUsername.trim()) {
+      toast({ title: 'Name Required', description: currentLang.nameRequired, variant: 'destructive' });
+      return;
+    }
+    localStorage.setItem('moodspeak_username', tempUsername.trim());
+    setUsername(tempUsername.trim());
+  };
 
   useEffect(() => {
     if (isClient) {
@@ -296,6 +321,9 @@ export default function MoodSpeak() {
   // Three.js scene setup and animation
   useEffect(() => {
     if (!isClient || !mountRef.current) return;
+    
+    // Do not run three.js if username is not set
+    if (!username) return;
 
     if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
     if (rendererRef.current) {
@@ -364,7 +392,7 @@ export default function MoodSpeak() {
       shape.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
       const moveSpeedMultiplier = mode === 'excited' ? 0.03 : 0.015;
       shape.userData.rotationSpeed = { x: (Math.random() - 0.5) * 0.01, y: (Math.random() - 0.5) * 0.01, z: (Math.random() - 0.5) * 0.01 };
-      shape.userData.moveSpeed = { x: (Math.random() - 0.5) * moveSpeedMultiplier, y: (Math.random() - 0.5) * moveSpeedMultiplier };
+      shape.userData.moveSpeed = { x: (Math.random() - 0.5) * moveSpeedMultiplier, y: (Math.random() - 0.5) * moveDpeedMultiplier };
       shapes.push(shape);
       scene.add(shape);
     }
@@ -429,6 +457,10 @@ export default function MoodSpeak() {
             cameraRef.current.aspect = width / height;
             cameraRef.current.updateProjectionMatrix();
             rendererRef.current.setSize(width, height);
+            // Re-check mobile view and adjust shape count if needed
+            const isMobile = width < 768;
+            const targetShapeCount = isMobile ? 6 : 10;
+            // You might want to add/remove shapes here if the count changes
         }
     };
     window.addEventListener('resize', handleResize);
@@ -450,7 +482,7 @@ export default function MoodSpeak() {
       shapesRef.current = [];
       if(sceneRef.current) sceneRef.current.clear();
     };
-  }, [isClient, mode]);
+  }, [isClient, mode, username]);
 
 
   if (!isClient) return null;
@@ -466,123 +498,155 @@ export default function MoodSpeak() {
         </div>
       )}
 
-      <div className={cn(
-        "absolute inset-0 z-10 flex flex-col items-center justify-between p-4 text-center text-foreground transition-colors duration-300",
-        language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[var(--font-en)]'
-      )}>
-
-        <div className={cn(
-          "absolute top-4 sm:top-5 flex flex-wrap sm:flex-nowrap gap-2 items-center",
-          language === 'ar' ? 'left-4 sm:left-5' : 'right-4 sm:right-5'
-        )}>
-           <Select value={mode} onValueChange={(v) => handleModeChange(v as Tone)}>
-            <SelectTrigger className="btn-themed min-w-[120px] sm:min-w-[140px] h-9">
-              <SelectValue placeholder={currentLang.selectTone} />
-            </SelectTrigger>
-            <SelectContent>
-              {tones.map(t => (
-                <SelectItem key={t.value} value={t.value}>{t.label(language)}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Button onClick={toggleLanguage} variant="outline" size="sm" className="btn-themed min-w-[90px] sm:min-w-[100px]">
-            <Languages className="mr-2 h-4 w-4" />
-            {currentLang.switchLanguage}
-          </Button>
-        </div>
-
-        {/* Conversation History */}
-        {conversationHistory.length > 0 && (
-            <Card className="card-themed w-full max-w-2xl mt-16 sm:mt-20 mb-4 flex flex-col flex-grow overflow-hidden">
-                <CardHeader className="p-3 flex-shrink-0">
-                    <CardTitle className={cn(
-                        "text-lg sm:text-xl text-primary",
-                        language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[Georgia,serif]'
-                    )}>{currentLang.historyTitle}</CardTitle>
-                </CardHeader>
-                <CardContent className="p-0 flex-1 min-h-0">
-                    <ScrollArea className="h-full p-3">
-                        {conversationHistory.map((turn) => (
-                            <div key={turn.timestamp} className={`mb-3 p-3 rounded-md shadow-sm ${turn.speaker === 'user' ? 'bg-muted/30' : 'bg-primary/10'} ${language === 'ar' ? 'text-right' : 'text-left'}`}>
-                                <p className={cn(
-                                  "font-semibold text-xs sm:text-sm mb-1",
-                                  turn.speaker === 'user' ? 'text-foreground/80' : 'text-primary'
-                                )}>
-                                  {turn.speaker === 'user' ? currentLang.user : currentLang.ai}
-                                  {turn.speaker === 'ai' && turn.emoji && <span className="ml-2 mr-2">{turn.emoji}</span>}
-                                </p>
-                                <p className="text-sm sm:text-base leading-relaxed">{turn.text}</p>
-                            </div>
-                        ))}
-                    </ScrollArea>
-                </CardContent>
-            </Card>
-        )}
-        {conversationHistory.length === 0 && <div className="flex-grow"></div> /* Spacer if no history */}
-
-
-        {/* Input and Control Area */}
-        <div className="flex flex-col items-center gap-3 max-w-md w-full mt-auto pb-4">
-           <h1 className={cn(
-             "text-xl sm:text-2xl md:text-3xl font-bold uppercase tracking-wider mb-1 text-primary",
-              language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[Georgia,serif]'
-           )}>
-             {currentToneDetails.title(language)}
-           </h1>
-          <p className="text-xs md:text-sm text-foreground/80 mb-3 max-w-sm leading-relaxed">
-            {currentToneDetails.description(language)}
-          </p>
-
-          <div className="flex w-full items-center gap-2">
-            <Input
-              type="text"
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder={isListening ? currentLang.listening : currentLang.placeholder}
-              className={cn("input-themed flex-grow text-sm md:text-base", language === 'ar' ? 'text-right' : 'text-left')}
-              onKeyPress={(e) => e.key === 'Enter' && !isLoading && translateMessage()}
-              disabled={isLoading || isListening}
-            />
-            {speechRecognitionRef.current && (
-              <Button
-                onClick={toggleListening}
-                variant="outline"
-                size="icon"
-                className="btn-themed"
-                disabled={isLoading}
-                title={isListening ? currentLang.stopListeningButton : currentLang.speakButton}
-              >
-                {isListening ? <MicOff /> : <Mic />}
+      {!username ? (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/80 backdrop-blur-sm">
+          <Card className="card-themed w-full max-w-sm">
+            <CardHeader>
+              <CardTitle className={cn(
+                "text-xl text-primary text-center",
+                language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[Georgia,serif]'
+              )}>
+                {currentLang.usernamePrompt}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <div className="flex w-full items-center gap-2">
+                <User className="text-primary" />
+                <Input
+                  id="username"
+                  type="text"
+                  value={tempUsername}
+                  onChange={(e) => setTempUsername(e.target.value)}
+                  placeholder={currentLang.usernamePlaceholder}
+                  className="input-themed flex-grow"
+                  onKeyPress={(e) => e.key === 'Enter' && handleSaveUsername()}
+                />
+              </div>
+              <Button onClick={handleSaveUsername} className="btn-themed w-full">
+                {currentLang.saveName}
               </Button>
-            )}
+            </CardContent>
+          </Card>
+        </div>
+      ) : (
+        <div className={cn(
+          "absolute inset-0 z-10 flex flex-col items-center justify-between p-4 text-center text-foreground transition-colors duration-300",
+          language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[var(--font-en)]'
+        )}>
+
+          <div className={cn(
+            "absolute top-4 sm:top-5 flex flex-wrap sm:flex-nowrap gap-2 items-center",
+            language === 'ar' ? 'left-4 sm:left-5' : 'right-4 sm:right-5'
+          )}>
+             <Select value={mode} onValueChange={(v) => handleModeChange(v as Tone)}>
+              <SelectTrigger className="btn-themed min-w-[100px] sm:min-w-[120px] h-9">
+                <SelectValue placeholder={currentLang.selectTone} />
+              </SelectTrigger>
+              <SelectContent>
+                {tones.map(t => (
+                  <SelectItem key={t.value} value={t.value}>{t.label(language)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Button onClick={toggleLanguage} variant="outline" size="sm" className="btn-themed min-w-[90px] sm:min-w-[100px]">
+              <Languages className="mr-2 h-4 w-4" />
+              {currentLang.switchLanguage}
+            </Button>
           </div>
 
-          <Button
-            onClick={translateMessage}
-            disabled={isLoading || isListening}
-            className="btn-themed w-full text-sm md:text-base"
-            size="lg"
-          >
-            {isLoading ? currentToneDetails.loadingText(language) : currentToneDetails.buttonText(language)}
-          </Button>
-
-          {/* Current Translation Output (if any, otherwise hidden by history) */}
-          {translation && conversationHistory.length === 0 && (
-            <Card className="card-themed w-full mt-4 p-3 sm:p-4">
-              <CardContent className="p-0 flex flex-col items-center gap-3">
-                 <p className={cn(
-                    "text-sm sm:text-md font-bold uppercase tracking-wide text-primary leading-normal",
-                     language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[Georgia,serif]'
-                   )}>
-                   {translation.translatedText}
-                 </p>
-                <div className="text-3xl sm:text-4xl">{translation.emoji}</div>
-              </CardContent>
-            </Card>
+          {/* Conversation History */}
+          {conversationHistory.length > 0 && (
+              <Card className="card-themed w-full max-w-2xl mt-16 sm:mt-20 mb-4 flex flex-col flex-grow overflow-hidden">
+                  <CardHeader className="p-3 flex-shrink-0">
+                      <CardTitle className={cn(
+                          "text-lg sm:text-xl text-primary",
+                          language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[Georgia,serif]'
+                      )}>{currentLang.historyTitle}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="p-0 flex-1 min-h-0">
+                      <ScrollArea className="h-full p-3">
+                          {conversationHistory.map((turn) => (
+                              <div key={turn.timestamp} className={`mb-3 p-3 rounded-md shadow-sm ${turn.speaker === 'user' ? 'bg-muted/30' : 'bg-primary/10'} ${language === 'ar' ? 'text-right' : 'text-left'}`}>
+                                  <p className={cn(
+                                    "font-semibold text-xs sm:text-sm mb-1",
+                                    turn.speaker === 'user' ? 'text-foreground/80' : 'text-primary'
+                                  )}>
+                                    {turn.speaker === 'user' ? username : currentLang.ai}
+                                    {turn.speaker === 'ai' && turn.emoji && <span className="ml-2 mr-2">{turn.emoji}</span>}
+                                  </p>
+                                  <p className="text-sm sm:text-base leading-relaxed">{turn.text}</p>
+                              </div>
+                          ))}
+                      </ScrollArea>
+                  </CardContent>
+              </Card>
           )}
+          {conversationHistory.length === 0 && <div className="flex-grow"></div> /* Spacer if no history */}
+
+
+          {/* Input and Control Area */}
+          <div className="flex flex-col items-center gap-3 max-w-md w-full mt-auto pb-4">
+             <h1 className={cn(
+               "text-xl sm:text-2xl md:text-3xl font-bold uppercase tracking-wider mb-1 text-primary",
+                language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[Georgia,serif]'
+             )}>
+               {currentToneDetails.title(language)}
+             </h1>
+            <p className="text-xs md:text-sm text-foreground/80 mb-3 max-w-sm leading-relaxed">
+              {currentToneDetails.description(language)}
+            </p>
+
+            <div className="flex w-full items-center gap-2">
+              <Input
+                type="text"
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder={isListening ? currentLang.listening : currentLang.placeholder}
+                className={cn("input-themed flex-grow text-sm md:text-base", language === 'ar' ? 'text-right' : 'text-left')}
+                onKeyPress={(e) => e.key === 'Enter' && !isLoading && translateMessage()}
+                disabled={isLoading || isListening}
+              />
+              {speechRecognitionRef.current && (
+                <Button
+                  onClick={toggleListening}
+                  variant="outline"
+                  size="icon"
+                  className="btn-themed"
+                  disabled={isLoading}
+                  title={isListening ? currentLang.stopListeningButton : currentLang.speakButton}
+                >
+                  {isListening ? <MicOff /> : <Mic />}
+                </Button>
+              )}
+            </div>
+
+            <Button
+              onClick={translateMessage}
+              disabled={isLoading || isListening}
+              className="btn-themed w-full text-sm md:text-base"
+              size="lg"
+            >
+              {isLoading ? currentToneDetails.loadingText(language) : currentToneDetails.buttonText(language)}
+            </Button>
+
+            {/* Current Translation Output (if any, otherwise hidden by history) */}
+            {translation && conversationHistory.length === 0 && (
+              <Card className="card-themed w-full mt-4 p-3 sm:p-4">
+                <CardContent className="p-0 flex flex-col items-center gap-3">
+                   <p className={cn(
+                      "text-sm sm:text-md font-bold uppercase tracking-wide text-primary leading-normal",
+                       language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[Georgia,serif]'
+                     )}>
+                     {translation.translatedText}
+                   </p>
+                  <div className="text-3xl sm:text-4xl">{translation.emoji}</div>
+                </CardContent>
+              </Card>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

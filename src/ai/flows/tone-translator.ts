@@ -22,7 +22,8 @@ const ConversationTurnSchema = z.object({
 const ToneTranslatorInputSchema = z.object({
   message: z.string().describe('The current message from the user to translate. It can be in English or Arabic.'),
   tone: z.enum(['happy', 'angry', 'sad', 'excited', 'motivated']).describe('The desired tone of the translated message.'),
-  conversationHistory: z.array(ConversationTurnSchema).optional().describe('The history of the conversation so far, up to the last 10 turns (20 messages). Each turn includes a user message and an AI response.'),
+  username: z.string().optional().describe("The user's name."),
+  conversationHistory: z.array(ConversationTurnSchema).optional().describe('The history of the conversation so far, up to the last 30 turns (60 messages). Each turn includes a user message and an AI response.'),
 });
 export type ToneTranslatorInput = z.infer<typeof ToneTranslatorInputSchema>;
 
@@ -42,6 +43,9 @@ const prompt = ai.definePrompt({
   output: {schema: ToneTranslatorOutputSchema},
   prompt: `You are a helpful assistant that translates messages into a specified tone.
 Your primary task is to translate the LATEST user message based on the specified tone. The user's message may be in English or Arabic.
+{{#if username}}
+You are speaking to {{username}}. Feel free to use their name if it feels natural, but don't overdo it.
+{{/if}}
 If a conversation history is provided, use it for context to make your translation more relevant, but always focus on the latest message for the translation itself.
 
 The tone should be one of: happy, angry, sad, excited, motivated.
@@ -50,7 +54,11 @@ Your response MUST be in English.
 {{#if conversationHistory}}
 Conversation History (recent turns):
 {{#each conversationHistory}}
+{{#if ../username}}
+{{#if (eq this.speaker "user")}}{{../username}}{{else}}AI{{/if}}: {{this.text}}
+{{else}}
 {{this.speaker}}: {{this.text}}
+{{/if}}
 {{/each}}
 ---
 {{/if}}
