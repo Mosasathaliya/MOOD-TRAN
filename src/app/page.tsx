@@ -4,10 +4,11 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { translateTone, type Tone, type ToneTranslatorInput, type ToneTranslatorOutput } from '@/ai/flows/tone-translator';
+import { generateMoodSpeech } from '@/ai/flows/mood-to-speech';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Languages, Mic, MicOff, User } from 'lucide-react';
+import { Languages, Mic, MicOff, User, Volume2, Loader2 } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -69,6 +70,7 @@ const content = {
     switchLanguage: 'عربي',
     alertMessage: "Please enter or speak a message to translate!",
     errorMessage: "Oops! Something went wrong...",
+    ttsError: "Could not generate audio for the response.",
     listening: "Listening...",
     speakButton: "Speak",
     stopListeningButton: "Stop Listening",
@@ -88,6 +90,7 @@ const content = {
     switchLanguage: 'English',
     alertMessage: "!الرجاء إدخال أو التحدث برسالة لترجمتها",
     errorMessage: "...عفوًا! حدث خطأ ما",
+    ttsError: "لم نتمكن من إنشاء صوت للرد.",
     listening: "...يستمع",
     speakButton: "تحدث",
     stopListeningButton: "إيقاف الاستماع",
@@ -121,10 +124,12 @@ export default function MoodSpeak() {
   const shapesRef = useRef<THREE.Mesh[]>([]);
   const animationFrameId = useRef<number | null>(null);
   const speechRecognitionRef = useRef<SpeechRecognition | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const [message, setMessage] = useState('');
   const [translation, setTranslation] = useState<ToneTranslatorOutput | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [mode, setMode] = useState<Tone>('happy');
   const [language, setLanguage] = useState<'en' | 'ar'>('en');
@@ -148,27 +153,36 @@ export default function MoodSpeak() {
     }
   }, []);
 
-  // Speech Synthesis
-  const speakText = useCallback((text: string) => {
-    if (!isClient || !window.speechSynthesis) return;
-    try {
-      const utterance = new SpeechSynthesisUtterance(text);
-      // The AI response is always English, so we set lang to 'en-US' for TTS.
-      utterance.lang = 'en-US';
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(utterance);
-    } catch (error) {
-      console.error("Speech synthesis error:", error);
-    }
-  }, [isClient]);
-
-
-  // Effect to speak AI translation when it arrives
+  // Effect to generate and play audio when a new translation arrives
   useEffect(() => {
-    if (translation?.translatedText) {
-      speakText(translation.translatedText);
-    }
-  }, [translation, speakText]);
+    if (!translation?.translatedText || !isClient) return;
+
+    const getAndPlayAudio = async () => {
+      setIsGeneratingAudio(true);
+      try {
+        const audioResult = await generateMoodSpeech({
+          text: translation.translatedText,
+          mood: mode,
+        });
+
+        if (audioRef.current) {
+          audioRef.current.src = audioResult.audioDataUri;
+          audioRef.current.play().catch(e => console.error("Audio playback failed:", e));
+        }
+      } catch (error) {
+        console.error("Error generating or playing speech:", error);
+        toast({
+          title: "Audio Error",
+          description: currentLang.ttsError,
+          variant: "destructive",
+        });
+      } finally {
+        setIsGeneratingAudio(false);
+      }
+    };
+
+    getAndPlayAudio();
+  }, [translation, mode, isClient, toast, currentLang.ttsError]);
 
 
   // Initialize Speech Recognition
@@ -490,6 +504,7 @@ export default function MoodSpeak() {
   return (
     <div className="relative w-screen h-screen overflow-hidden flex flex-col">
       <div ref={mountRef} className="absolute inset-0 z-0" />
+      <audio ref={audioRef} className="hidden" />
 
       {/* Emoji Animation */}
       {emojiAnimation && (
@@ -569,11 +584,13 @@ export default function MoodSpeak() {
                           {conversationHistory.map((turn) => (
                               <div key={turn.timestamp} className={`mb-3 p-3 rounded-md shadow-sm ${turn.speaker === 'user' ? 'bg-muted/30' : 'bg-primary/10'} ${language === 'ar' ? 'text-right' : 'text-left'}`}>
                                   <p className={cn(
-                                    "font-semibold text-xs sm:text-sm mb-1",
-                                    turn.speaker === 'user' ? 'text-foreground/80' : 'text-primary'
+                                    "font-semibold text-xs sm:text-sm mb-1 flex items-center",
+                                    turn.speaker === 'user' ? 'text-foreground/80' : 'text-primary',
+                                    language === 'ar' ? 'justify-end flex-row-reverse' : ''
                                   )}>
-                                    {turn.speaker === 'user' ? username : currentLang.ai}
-                                    {turn.speaker === 'ai' && turn.emoji && <span className="ml-2 mr-2">{turn.emoji}</span>}
+                                    <span className="mx-2">{turn.speaker === 'user' ? username : currentLang.ai}</span>
+                                    {turn.speaker === 'ai' && turn.emoji && <span>{turn.emoji}</span>}
+                                    {turn.speaker === 'ai' && (isGeneratingAudio ? <Loader2 className="h-4 w-4 animate-spin" /> : <Volume2 className="h-4 w-4" />)}
                                   </p>
                                   <p className="text-sm sm:text-base leading-relaxed">{turn.text}</p>
                               </div>
