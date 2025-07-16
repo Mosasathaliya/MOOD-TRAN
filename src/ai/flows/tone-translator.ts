@@ -1,4 +1,4 @@
-// This is an experimental implementation and may change in the future.
+
 'use server';
 /**
  * @fileOverview An AI agent that translates text into happy or angry tones, considering conversation history.
@@ -38,7 +38,7 @@ export async function translateTone(input: ToneTranslatorInput): Promise<ToneTra
 
 const prompt = ai.definePrompt({
   name: 'toneTranslatorPrompt',
-  model: 'googleai/gemini-pro',
+  model: 'googleai/gemini-1.5-flash-latest',
   input: {schema: ToneTranslatorInputSchema},
   output: {schema: ToneTranslatorOutputSchema},
   prompt: `You are a helpful assistant that translates messages into a specified tone.
