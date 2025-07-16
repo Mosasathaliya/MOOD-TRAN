@@ -630,20 +630,6 @@ export default function MoodSpeak() {
               {isLoading ? currentToneDetails.loadingText(language) : currentToneDetails.buttonText(language)}
             </Button>
 
-            {/* Current Translation Output (if any, otherwise hidden by history) */}
-            {translation && conversationHistory.length === 0 && (
-              <Card className="card-themed w-full mt-4 p-3 sm:p-4">
-                <CardContent className="p-0 flex flex-col items-center gap-3">
-                   <p className={cn(
-                      "text-sm sm:text-md font-bold uppercase tracking-wide text-primary leading-normal",
-                       language === 'ar' ? 'font-[var(--font-ar)]' : 'font-[Georgia,serif]'
-                     )}>
-                     {translation.translatedText}
-                   </p>
-                  <div className="text-3xl sm:text-4xl">{translation.emoji}</div>
-                </CardContent>
-              </Card>
-            )}
           </div>
         </div>
       )}
