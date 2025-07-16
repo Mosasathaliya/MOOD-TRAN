@@ -56,13 +56,13 @@ Conversation History (recent turns):
 {{#each conversationHistory}}
 {{#if this.text}}
   {{#if ../username}}
-    {{#if (isUserSpeaker this)}}
+    {{#if (eq this.speaker 'user')}}
       {{../username}}: {{this.text}}
     {{else}}
       AI: {{this.text}}
     {{/if}}
   {{else}}
-    {{#if (isUserSpeaker this)}}
+    {{#if (eq this.speaker 'user')}}
       user: {{this.text}}
     {{else}}
       ai: {{this.text}}
@@ -79,8 +79,8 @@ Also provide an emoji that corresponds to the tone.
 Output format: JSON
 `,
   helpers: {
-    isUserSpeaker: (turn: z.infer<typeof ConversationTurnSchema>) => turn.speaker === 'user',
-  }
+    eq: (a: string, b: string) => a === b,
+  },
 });
 
 const toneTranslatorFlow = ai.defineFlow(
