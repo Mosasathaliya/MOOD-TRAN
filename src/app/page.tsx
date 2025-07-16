@@ -55,7 +55,7 @@ const tones: ToneOption[] = [
     label: lang => lang === 'en' ? 'Motivated' : 'متحفز',
     title: lang => lang === 'en' ? 'Motivation Translator' : 'مترجم التحفيز',
     description: lang => lang === 'en' ? 'Transform your ideas into powerful, inspiring calls to action.' : 'حوّل أفكارك إلى دعوات ملهمة وقوية للعمل.',
-    buttonText: lang => lang => 'Translate Motivation',
+    buttonText: lang => lang === 'en' ? 'Translate Motivation' : 'ترجمة التحفيز',
     loadingText: lang => lang === 'en' ? 'Inspiring Action...' : 'إلهام العمل...',
   },
 ];
