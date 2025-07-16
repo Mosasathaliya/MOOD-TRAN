@@ -392,7 +392,7 @@ export default function MoodSpeak() {
       shape.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
       const moveSpeedMultiplier = mode === 'excited' ? 0.03 : 0.015;
       shape.userData.rotationSpeed = { x: (Math.random() - 0.5) * 0.01, y: (Math.random() - 0.5) * 0.01, z: (Math.random() - 0.5) * 0.01 };
-      shape.userData.moveSpeed = { x: (Math.random() - 0.5) * moveSpeedMultiplier, y: (Math.random() - 0.5) * moveDpeedMultiplier };
+      shape.userData.moveSpeed = { x: (Math.random() - 0.5) * moveSpeedMultiplier, y: (Math.random() - 0.5) * moveSpeedMultiplier };
       shapes.push(shape);
       scene.add(shape);
     }
