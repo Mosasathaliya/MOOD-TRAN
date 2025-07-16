@@ -20,15 +20,14 @@ const ConversationTurnSchema = z.object({
 });
 
 const ToneTranslatorInputSchema = z.object({
-  message: z.string().describe('The current message from the user to translate.'),
+  message: z.string().describe('The current message from the user to translate. It can be in English or Arabic.'),
   tone: z.enum(['happy', 'angry', 'sad', 'excited', 'motivated']).describe('The desired tone of the translated message.'),
   conversationHistory: z.array(ConversationTurnSchema).optional().describe('The history of the conversation so far, up to the last 10 turns (20 messages). Each turn includes a user message and an AI response.'),
-  language: z.enum(['en', 'ar']).describe("The target language for the AI's response, either 'en' for English or 'ar' for Arabic."),
 });
 export type ToneTranslatorInput = z.infer<typeof ToneTranslatorInputSchema>;
 
 const ToneTranslatorOutputSchema = z.object({
-  translatedText: z.string().describe('The translated message in the specified tone.'),
+  translatedText: z.string().describe('The translated message in the specified tone, in English.'),
   emoji: z.string().describe('An emoji representing the specified tone.'),
 });
 export type ToneTranslatorOutput = z.infer<typeof ToneTranslatorOutputSchema>;
@@ -41,12 +40,12 @@ const prompt = ai.definePrompt({
   name: 'toneTranslatorPrompt',
   input: {schema: ToneTranslatorInputSchema},
   output: {schema: ToneTranslatorOutputSchema},
-  prompt: `You are a helpful assistant that translates messages into a specified tone and language.
-Your primary task is to translate the LATEST user message based on the specified tone.
+  prompt: `You are a helpful assistant that translates messages into a specified tone.
+Your primary task is to translate the LATEST user message based on the specified tone. The user's message may be in English or Arabic.
 If a conversation history is provided, use it for context to make your translation more relevant, but always focus on the latest message for the translation itself.
 
 The tone should be one of: happy, angry, sad, excited, motivated.
-The language for your response MUST be {{language}}.
+Your response MUST be in English.
 
 {{#if conversationHistory}}
 Conversation History (recent turns):
@@ -56,7 +55,7 @@ Conversation History (recent turns):
 ---
 {{/if}}
 
-Translate the LATEST user message: "{{{message}}}" into a {{tone}} tone, writing your response in {{language}}.
+Translate the LATEST user message: "{{{message}}}" into a {{tone}} tone. Write your response in English.
 Also provide an emoji that corresponds to the tone.
 
 Output format: JSON

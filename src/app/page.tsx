@@ -133,11 +133,13 @@ export default function MoodSpeak() {
   }, []);
 
   // Speech Synthesis
-  const speakText = useCallback((text: string, lang: string) => {
+  const speakText = useCallback((text: string) => {
     if (!isClient || !window.speechSynthesis) return;
     try {
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = lang;
+      // The AI response is always English, so we set lang to 'en-US' for TTS.
+      // We can still use the `language` state for user speech recognition.
+      utterance.lang = 'en-US';
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(utterance);
     } catch (error) {
@@ -149,9 +151,9 @@ export default function MoodSpeak() {
   // Effect to speak AI translation when it arrives
   useEffect(() => {
     if (translation?.translatedText) {
-      speakText(translation.translatedText, language);
+      speakText(translation.translatedText);
     }
-  }, [translation, language, speakText]);
+  }, [translation, speakText]);
 
 
   // Initialize Speech Recognition
@@ -242,7 +244,6 @@ export default function MoodSpeak() {
         message,
         tone: mode,
         conversationHistory: historyForAI,
-        language: language,
       };
       const result = await translateTone(input);
       setTranslation(result);
@@ -271,7 +272,7 @@ export default function MoodSpeak() {
     } finally {
       setIsLoading(false);
     }
-  }, [message, mode, toast, currentLang, conversationHistory, language]);
+  }, [message, mode, toast, currentLang, conversationHistory]);
 
   const handleModeChange = useCallback((newMode: Tone) => {
     setMode(newMode);
