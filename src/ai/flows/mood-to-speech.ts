@@ -12,6 +12,7 @@ import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import type { Tone } from './tone-translator';
 import wav from 'wav';
+import { googleAI } from '@genkit-ai/googleai';
 
 const MoodToSpeechInputSchema = z.object({
   text: z.string().describe('The text to be converted to speech.'),
@@ -30,19 +31,14 @@ export async function generateMoodSpeech(input: MoodToSpeechInput): Promise<Mood
 
 // Map moods to specific prebuilt voices from Gemini TTS
 const moodToVoiceMap: Record<Tone, string> = {
-  happy: 'Alloy',      // A friendly, warm female voice
-  angry: 'Achernar',   // A direct, clear male voice
-  sad: 'Fomalhaut',    // A softer, story-telling voice
-  excited: 'Canopus',  // An enthusiastic, expressive voice
-  motivated: 'Algenib',  // A clear, deep, motivating male voice
+  happy: 'Algenib',    // A warm and engaging female voice.
+  angry: 'Achernar',   // A deep, strong male voice.
+  sad: 'Andromeda',  // A gentle, conversational female voice.
+  excited: 'Canopus',  // An expressive, lively female voice.
+  motivated: 'Sirius', // A clear, resonant male voice.
 };
 
-async function toWav(
-  pcmData: Buffer,
-  channels = 1,
-  rate = 24000,
-  sampleWidth = 2
-): Promise<string> {
+async function toWav(pcmData: Buffer, channels = 1, rate = 24000, sampleWidth = 2): Promise<string> {
   return new Promise((resolve, reject) => {
     const writer = new wav.Writer({
       channels,
@@ -50,7 +46,7 @@ async function toWav(
       bitDepth: sampleWidth * 8,
     });
 
-    let bufs: Buffer[] = [];
+    let bufs: any[] = [];
     writer.on('error', reject);
     writer.on('data', function (d) {
       bufs.push(d);
@@ -72,10 +68,10 @@ const moodToSpeechFlow = ai.defineFlow(
   },
   async ({ text, mood }) => {
     try {
-      const voiceName = moodToVoiceMap[mood] || 'Alloy'; // Default to a neutral voice
+      const voiceName = moodToVoiceMap[mood] || 'Algenib'; // Default to a neutral voice
 
       const { media } = await ai.generate({
-        model: 'googleai/gemini-2.5-flash-preview-tts',
+        model: googleAI.model('gemini-2.5-flash-preview-tts'),
         config: {
           responseModalities: ['AUDIO'],
           speechConfig: {
@@ -87,22 +83,23 @@ const moodToSpeechFlow = ai.defineFlow(
         prompt: text,
       });
       
-      if (!media) {
+      if (!media || !media.url) {
         throw new Error('No audio media was returned from the TTS model.');
       }
-
+      
       const audioBuffer = Buffer.from(
         media.url.substring(media.url.indexOf(',') + 1),
         'base64'
       );
-      
+
       const wavBase64 = await toWav(audioBuffer);
 
       return {
-        audioDataUri: `data:audio/wav;base64,${wavBase64}`,
+        audioDataUri: 'data:audio/wav;base64,' + wavBase64,
       };
+
     } catch (error) {
-      console.error('CRITICAL: Failed to generate TTS audio.', error);
+      console.error('CRITICAL: Failed to generate TTS audio. This is likely an API key or permissions issue with the Google TTS model.', error);
       // Return a specific error string that the client can check for.
       // This prevents the entire server action from crashing.
       return { audioDataUri: 'error' };
