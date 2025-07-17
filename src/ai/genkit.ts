@@ -10,5 +10,4 @@ export const ai = genkit({
     }),
   ],
   enableTracingAndMetrics: true,
-  logLevel: 'debug',
 });

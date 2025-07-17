@@ -38,7 +38,6 @@ export async function translateTone(input: ToneTranslatorInput): Promise<ToneTra
 
 const prompt = ai.definePrompt({
   name: 'toneTranslatorPrompt',
-  model: 'googleai/gemini-pro',
   input: {schema: ToneTranslatorInputSchema},
   output: {schema: ToneTranslatorOutputSchema},
   prompt: `You are a helpful assistant that translates messages into a specified tone.
