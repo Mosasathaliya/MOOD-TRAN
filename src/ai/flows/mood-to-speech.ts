@@ -30,11 +30,11 @@ export async function generateMoodSpeech(input: MoodToSpeechInput): Promise<Mood
 
 // Map moods to specific prebuilt voices from Google's TTS
 const moodToVoiceMap: Record<Tone, string> = {
-  happy: 'en-US-Standard-C',    // A clear, friendly female voice
-  angry: 'en-US-Wavenet-D',  // A standard male voice that can be expressive
-  sad: 'en-US-Wavenet-A',       // A male voice that can convey sadness well
-  excited: 'en-US-Wavenet-F',   // A lively female voice
-  motivated: 'en-US-Standard-B', // A strong and clear male voice
+  happy: 'Alloy', // A clear, friendly voice
+  angry: 'Shimmer', // A standard male voice that can be expressive
+  sad: 'Onyx',    // A male voice that can convey sadness well
+  excited: 'Nova',  // A lively female voice
+  motivated: 'Echo',  // A strong and clear male voice
 };
 
 async function toWav(
@@ -71,21 +71,16 @@ const moodToSpeechFlow = ai.defineFlow(
     outputSchema: MoodToSpeechOutputSchema,
   },
   async ({ text, mood }) => {
-    const voiceName = moodToVoiceMap[mood] || 'en-US-Standard-C'; // Default to a neutral voice
+    const voiceName = moodToVoiceMap[mood] || 'Alloy'; // Default to a neutral voice
 
     const { media } = await ai.generate({
-      model: 'googleai/tts-1',
+      model: 'googleai/gemini-2.5-flash-preview-tts',
       config: {
         responseModalities: ['AUDIO'],
         speechConfig: {
            voiceConfig: {
              prebuiltVoiceConfig: { voiceName: voiceName },
            },
-           // For tts-1, we need to specify audio output format
-           audioOutputConfig: {
-              audioEncoding: 'LINEAR16', // WAV format
-              sampleRateHertz: 24000,
-           }
         },
       },
       prompt: text,
@@ -95,16 +90,15 @@ const moodToSpeechFlow = ai.defineFlow(
       throw new Error('No audio media was returned from the TTS model.');
     }
     
-    // The tts-1 model with LINEAR16 already returns data in a format
-    // that can be used to create a WAV file. It might not be raw PCM,
-    // so we need to handle it carefully. The model returns base64 encoded audio.
     const audioBuffer = Buffer.from(
       media.url.substring(media.url.indexOf(',') + 1),
       'base64'
     );
 
+    const wavBase64 = await toWav(audioBuffer);
+
     return {
-      audioDataUri: `data:audio/wav;base64,${audioBuffer.toString('base64')}`,
+      audioDataUri: `data:audio/wav;base64,${wavBase64}`,
     };
   }
 );

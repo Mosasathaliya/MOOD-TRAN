@@ -5,7 +5,7 @@ import { googleAI } from '@genkit-ai/googleai';
 // It will automatically use the GEMINI_API_KEY from your .env file
 export const ai = genkit({
   plugins: [
-    googleAI(),
+    googleAI({ apiKey: process.env.GEMINI_API_KEY }),
   ],
   enableTracingAndMetrics: true,
 });
