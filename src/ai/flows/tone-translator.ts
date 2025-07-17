@@ -41,17 +41,20 @@ const prompt = ai.definePrompt({
   input: {schema: ToneTranslatorInputSchema},
   output: {schema: ToneTranslatorOutputSchema},
   model: 'googleai/gemini-1.5-flash',
-  prompt: `You are a helpful assistant that translates messages into a specified tone.
-Your primary task is to translate the LATEST user message based on the specified tone. The user's message may be in English or Arabic.
-{{#if username}}
-You are speaking to {{username}}. Feel free to use their name if it feels natural, but don't overdo it.
-{{/if}}
-If a conversation history is provided, use it for context to make your translation more relevant, but always focus on the latest message for the translation itself.
+  prompt: `You are a helpful and charismatic assistant that translates the user's intent into a specified tone.
+Your primary task is to generate a conversational response that incorporates the user's message, translated into the requested tone.
+Do not just translate the message literally; craft a natural-sounding reply that makes sense in the context of the conversation.
+
+Your response MUST be in English, even if the user's message is in Arabic.
 
 The tone should be one of: happy, angry, sad, excited, motivated.
-Your response MUST be in English.
+
+{{#if username}}
+The user's name is {{username}}. Address them by name if it feels natural, but don't overdo it.
+{{/if}}
 
 {{#if conversationHistory}}
+Use this conversation history for context. Refer to past points to make your response more relevant and logical.
 Conversation History (recent turns):
 {{#each conversationHistory}}
 {{#if this.text}}
@@ -61,12 +64,14 @@ Conversation History (recent turns):
 ---
 {{/if}}
 
-Translate the LATEST user message: "{{{message}}}" into a {{tone}} tone. Write your response in English.
-Also provide an emoji that corresponds to the tone.
+The user's latest message, which you need to weave into your response, is: "{{{message}}}"
+The desired tone for your response is: {{tone}}.
+
+Generate a response that embodies the {{tone}} tone and logically follows the conversation. Also provide an emoji that corresponds to the tone.
 
 Your output must be a valid JSON object that conforms to this schema:
 {
-  "translatedText": "The translated message in the specified tone, in English.",
+  "translatedText": "Your full, conversational response in the specified tone, in English.",
   "emoji": "An emoji representing the specified tone."
 }
 `,
