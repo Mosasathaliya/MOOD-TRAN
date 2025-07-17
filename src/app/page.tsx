@@ -97,8 +97,8 @@ const content = {
     micPermissionDenied: "تم رفض إذن الميكروفون. يرجى تمكينه في إعدادات المتصفح الخاص بك.",
     speechNotSupported: "خاصية التعرف على الكلام غير مدعومة من قبل متصفحك.",
     placeholder: 'اكتب أو تحدث برسالتك...',
-    usernamePrompt: "ماذا ينبغي أن ندعوك؟",
-    usernamePlaceholder: "أدخل أسمك...",
+    usernamePrompt: "ما الاسم الذي نناديك به؟",
+    usernamePlaceholder: "أدخل اسمك...",
     saveName: "حفظ الاسم",
     nameRequired: "الرجاء إدخال اسم للمتابعة.",
   }
