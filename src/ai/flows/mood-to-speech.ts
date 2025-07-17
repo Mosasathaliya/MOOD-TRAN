@@ -1,17 +1,18 @@
 
 'use server';
 /**
- * @fileOverview A text-to-speech AI agent that speaks text in a mood-appropriate voice using ElevenLabs.
+ * @fileOverview A text-to-speech AI agent that speaks text in a mood-appropriate voice using Genkit.
  *
  * - generateMoodSpeech - A function that handles the TTS process.
  * - MoodToSpeechInput - The input type for the generateMoodSpeech function.
  * - MoodToSpeechOutput - The return type for the generateMoodSpeech function.
  */
 
-import { ElevenLabsClient } from 'elevenlabs';
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import type { Tone } from './tone-translator';
+import wav from 'wav';
+import { googleAI } from '@genkit-ai/googleai';
 
 const MoodToSpeechInputSchema = z.object({
   text: z.string().describe('The text to be converted to speech.'),
@@ -20,7 +21,7 @@ const MoodToSpeechInputSchema = z.object({
 export type MoodToSpeechInput = z.infer<typeof MoodToSpeechInputSchema>;
 
 const MoodToSpeechOutputSchema = z.object({
-  audioDataUri: z.string().describe("The generated audio as a data URI in MP3 format. Format: 'data:audio/mpeg;base64,<encoded_data>'."),
+  audioDataUri: z.string().describe("The generated audio as a data URI in WAV format. Format: 'data:audio/wav;base64,<encoded_data>'."),
 });
 export type MoodToSpeechOutput = z.infer<typeof MoodToSpeechOutputSchema>;
 
@@ -28,18 +29,41 @@ export async function generateMoodSpeech(input: MoodToSpeechInput): Promise<Mood
   return moodToSpeechFlow(input);
 }
 
-const elevenlabs = new ElevenLabsClient({
-  apiKey: process.env.ELEVENLABS_API_KEY,
-});
-
-// Map moods to specific prebuilt voices
+// Map moods to specific prebuilt voices from Google's TTS
 const moodToVoiceMap: Record<Tone, string> = {
-  happy: 'Rachel', // A popular, clear, and friendly voice
-  angry: 'Gigi',   // Energetic and suitable for expressive tones
-  sad: 'Sarah',    // Deep, soothing, and can convey sadness well
-  excited: 'Domi', // Enthusiastic and lively
-  motivated: 'Adam', // Strong, deep, and authoritative
+  happy: 'Alloy',    // A clear, friendly voice
+  angry: 'Shimmer',  // Can be expressive
+  sad: 'Nova',       // Soothing and can convey sadness well
+  excited: 'Onyx',   // Energetic and lively
+  motivated: 'Echo', // Strong and clear
 };
+
+async function toWav(
+  pcmData: Buffer,
+  channels = 1,
+  rate = 24000,
+  sampleWidth = 2
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const writer = new wav.Writer({
+      channels,
+      sampleRate: rate,
+      bitDepth: sampleWidth * 8,
+    });
+
+    let bufs: Buffer[] = [];
+    writer.on('error', reject);
+    writer.on('data', function (d) {
+      bufs.push(d);
+    });
+    writer.on('end', function () {
+      resolve(Buffer.concat(bufs).toString('base64'));
+    });
+
+    writer.write(pcmData);
+    writer.end();
+  });
+}
 
 const moodToSpeechFlow = ai.defineFlow(
   {
@@ -48,24 +72,34 @@ const moodToSpeechFlow = ai.defineFlow(
     outputSchema: MoodToSpeechOutputSchema,
   },
   async ({ text, mood }) => {
-    const voiceName = moodToVoiceMap[mood] || 'Rachel'; // Default to a neutral voice
+    const voiceName = moodToVoiceMap[mood] || 'Alloy'; // Default to a neutral voice
 
-    const audioStream = await elevenlabs.generate({
-      voice: voiceName,
-      text,
-      model_id: 'eleven_multilingual_v2',
-      output_format: 'mp3_44100_128', // Requesting MP3 format
+    const { media } = await ai.generate({
+      model: googleAI.model('gemini-2.5-flash-preview-tts'),
+      config: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName: voiceName },
+          },
+        },
+      },
+      prompt: text,
     });
-
-    const chunks: Buffer[] = [];
-    for await (const chunk of audioStream) {
-      chunks.push(chunk);
+    
+    if (!media) {
+      throw new Error('No audio media was returned from the TTS model.');
     }
-    const audioBuffer = Buffer.concat(chunks);
-    const audioBase64 = audioBuffer.toString('base64');
+
+    const audioBuffer = Buffer.from(
+      media.url.substring(media.url.indexOf(',') + 1),
+      'base64'
+    );
+    
+    const wavBase64 = await toWav(audioBuffer);
 
     return {
-      audioDataUri: `data:audio/mpeg;base64,${audioBase64}`,
+      audioDataUri: `data:audio/wav;base64,${wavBase64}`,
     };
   }
 );
