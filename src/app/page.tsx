@@ -260,86 +260,91 @@ export default function MoodSpeak() {
 
   const translateMessage = useCallback(async () => {
     if (!message.trim()) {
-      toast({
-        title: "Input Required",
-        description: currentLang.alertMessage,
-        variant: "destructive",
-      });
-      return;
+        toast({
+            title: "Input Required",
+            description: currentLang.alertMessage,
+            variant: "destructive",
+        });
+        return;
     }
+
     setIsLoading(true);
     setTranslation(null);
 
     const userMessageTurn: ConversationTurn = { speaker: 'user', text: message, timestamp: Date.now() };
+    const historyForAI = [...conversationHistory, userMessageTurn].map(turn => ({ speaker: turn.speaker, text: turn.text }));
+    
     // Immediately add user message to history
     setConversationHistory(prev => [...prev, userMessageTurn].slice(-MAX_CONVERSATION_TURNS * 2));
     setMessage('');
-    
-    const historyForAI = [...conversationHistory, userMessageTurn].map(turn => ({ speaker: turn.speaker, text: turn.text }));
 
     try {
-      const input: ToneTranslatorInput = {
-        message,
-        tone: mode,
-        username: username || undefined,
-        conversationHistory: historyForAI,
-      };
-      
-      // Get translation and audio in parallel
-      const translationPromise = translateTone(input);
-      const audioPromise = generateMoodSpeech({ text: (await translationPromise).translatedText, mood: mode });
+        // Step 1: Get text translation first
+        const input: ToneTranslatorInput = {
+            message,
+            tone: mode,
+            username: username || undefined,
+            conversationHistory: historyForAI,
+        };
+        const result = await translateTone(input);
+        setTranslation(result);
 
-      const [result, audioResult] = await Promise.all([translationPromise, audioPromise]);
-
-      setTranslation(result);
-
-      if (result.emoji) {
-        setEmojiAnimation(result.emoji);
-        setTimeout(() => setEmojiAnimation(null), 1500);
-      }
-
-      const aiMessageTurn: ConversationTurn = { 
-        speaker: 'ai', 
-        text: result.translatedText, 
-        emoji: result.emoji, 
-        timestamp: Date.now(),
-        audioDataUri: audioResult.audioDataUri
-      };
-
-      // Replace user message with the full turn including AI response
-      setConversationHistory(prev => {
-        const newHistory = [...prev];
-        // Find the user message we just added
-        const userTurnIndex = newHistory.findIndex(t => t.timestamp === userMessageTurn.timestamp);
-        if (userTurnIndex !== -1) {
-            newHistory.splice(userTurnIndex, 1, userMessageTurn, aiMessageTurn);
-        } else {
-            // Fallback if something went wrong
-            newHistory.push(userMessageTurn, aiMessageTurn);
+        if (result.emoji) {
+            setEmojiAnimation(result.emoji);
+            setTimeout(() => setEmojiAnimation(null), 1500);
         }
-        return newHistory.slice(-MAX_CONVERSATION_TURNS * 2);
-      });
-      
-      playAudio(audioResult.audioDataUri, aiMessageTurn.timestamp);
+
+        const aiMessageTurnWithoutAudio: ConversationTurn = {
+            speaker: 'ai',
+            text: result.translatedText,
+            emoji: result.emoji,
+            timestamp: Date.now(),
+        };
+
+        // Add the AI text response to history immediately
+        setConversationHistory(prev => [...prev, aiMessageTurnWithoutAudio].slice(-MAX_CONVERSATION_TURNS * 2));
+
+        // Step 2: Attempt to generate audio, but don't let it block or crash
+        try {
+            const audioResult = await generateMoodSpeech({ text: result.translatedText, mood: mode });
+            
+            // If successful, update the history item with the audio URI and play it
+            setConversationHistory(prev => prev.map(turn => 
+                turn.timestamp === aiMessageTurnWithoutAudio.timestamp 
+                ? { ...turn, audioDataUri: audioResult.audioDataUri } 
+                : turn
+            ));
+            playAudio(audioResult.audioDataUri, aiMessageTurnWithoutAudio.timestamp);
+
+        } catch (audioError) {
+            console.error('TTS Error:', audioError);
+            toast({
+                title: "Audio Failed",
+                description: currentLang.ttsError,
+                variant: "destructive",
+            });
+            // The message is already in the history, just without audio. No need to add an error message.
+        }
 
     } catch (error) {
-      console.error('Error in translation/audio generation:', error);
-      toast({
-        title: "Error",
-        description: currentLang.errorMessage,
-        variant: "destructive",
-      });
-       const errorTurn: ConversationTurn = { 
-        speaker: 'ai', 
-        text: currentLang.errorMessage, 
-        emoji: '😅', 
-        timestamp: Date.now()
-      };
-       setConversationHistory(prev => [...prev, errorTurn].slice(-MAX_CONVERSATION_TURNS * 2));
+        console.error('Translation Error:', error);
+        toast({
+            title: "Error",
+            description: currentLang.errorMessage,
+            variant: "destructive",
+        });
+        const errorTurn: ConversationTurn = {
+            speaker: 'ai',
+            text: currentLang.errorMessage,
+            emoji: '😅',
+            timestamp: Date.now()
+        };
+        setConversationHistory(prev => [...prev, errorTurn].slice(-MAX_CONVERSATION_TURNS * 2));
     } finally {
-      setIsLoading(false);
+        setIsLoading(false);
     }
-  }, [message, mode, toast, currentLang, conversationHistory, username, playAudio]);
+}, [message, mode, toast, currentLang, conversationHistory, username, playAudio]);
+
 
   const handleModeChange = useCallback((newMode: Tone) => {
     setMode(newMode);
