@@ -40,7 +40,6 @@ const prompt = ai.definePrompt({
   name: 'toneTranslatorPrompt',
   input: {schema: ToneTranslatorInputSchema},
   output: {schema: ToneTranslatorOutputSchema},
-  model: 'googleai/gemini-1.5-flash-latest',
   prompt: `You are a helpful assistant that translates messages into a specified tone.
 Your primary task is to translate the LATEST user message based on the specified tone. The user's message may be in English or Arabic.
 {{#if username}}
