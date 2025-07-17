@@ -11,7 +11,6 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import type { Tone } from './tone-translator';
-import wav from 'wav';
 
 const MoodToSpeechInputSchema = z.object({
   text: z.string().describe('The text to be converted to speech.'),
@@ -20,7 +19,7 @@ const MoodToSpeechInputSchema = z.object({
 export type MoodToSpeechInput = z.infer<typeof MoodToSpeechInputSchema>;
 
 const MoodToSpeechOutputSchema = z.object({
-  audioDataUri: z.string().describe("The generated audio as a data URI in WAV format. Format: 'data:audio/wav;base64,<encoded_data>'."),
+  audioDataUri: z.string().describe("The generated audio as a data URI in MP3 format. Format: 'data:audio/mp3;base64,<encoded_data>'."),
 });
 export type MoodToSpeechOutput = z.infer<typeof MoodToSpeechOutputSchema>;
 
@@ -29,40 +28,14 @@ export async function generateMoodSpeech(input: MoodToSpeechInput): Promise<Mood
 }
 
 // Map moods to specific prebuilt voices from Google's TTS
+// See: https://cloud.google.com/text-to-speech/docs/voices
 const moodToVoiceMap: Record<Tone, string> = {
-  happy: 'Alloy', // A clear, friendly voice
-  angry: 'Shimmer', // A standard male voice that can be expressive
-  sad: 'Onyx',    // A male voice that can convey sadness well
-  excited: 'Nova',  // A lively female voice
-  motivated: 'Echo',  // A strong and clear male voice
+  happy: 'en-US-Standard-C',    // A friendly female voice
+  angry: 'en-US-Wavenet-D',     // A direct, clear male voice
+  sad: 'en-US-Standard-E',      // A softer female voice
+  excited: 'en-US-Wavenet-F',   // An enthusiastic female voice
+  motivated: 'en-US-Wavenet-B',   // A clear, motivating male voice
 };
-
-async function toWav(
-  pcmData: Buffer,
-  channels = 1,
-  rate = 24000,
-  sampleWidth = 2
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const writer = new wav.Writer({
-      channels,
-      sampleRate: rate,
-      bitDepth: sampleWidth * 8,
-    });
-
-    let bufs: Buffer[] = [];
-    writer.on('error', reject);
-    writer.on('data', function (d) {
-      bufs.push(d);
-    });
-    writer.on('end', function () {
-      resolve(Buffer.concat(bufs).toString('base64'));
-    });
-
-    writer.write(pcmData);
-    writer.end();
-  });
-}
 
 const moodToSpeechFlow = ai.defineFlow(
   {
@@ -71,16 +44,17 @@ const moodToSpeechFlow = ai.defineFlow(
     outputSchema: MoodToSpeechOutputSchema,
   },
   async ({ text, mood }) => {
-    const voiceName = moodToVoiceMap[mood] || 'Alloy'; // Default to a neutral voice
+    const voiceName = moodToVoiceMap[mood] || 'en-US-Standard-C'; // Default to a neutral voice
 
     const { media } = await ai.generate({
-      model: 'googleai/gemini-2.5-flash-preview-tts',
+      model: 'googleai/tts-1',
       config: {
         responseModalities: ['AUDIO'],
         speechConfig: {
-           voiceConfig: {
-             prebuiltVoiceConfig: { voiceName: voiceName },
-           },
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName },
+          },
+          audioOutputConfig: { audioEncoding: 'MP3' },
         },
       },
       prompt: text,
@@ -90,15 +64,9 @@ const moodToSpeechFlow = ai.defineFlow(
       throw new Error('No audio media was returned from the TTS model.');
     }
     
-    const audioBuffer = Buffer.from(
-      media.url.substring(media.url.indexOf(',') + 1),
-      'base64'
-    );
-
-    const wavBase64 = await toWav(audioBuffer);
-
+    // The data URI is already in the correct format (e.g., 'data:audio/mpeg;base64,...')
     return {
-      audioDataUri: `data:audio/wav;base64,${wavBase64}`,
+      audioDataUri: media.url,
     };
   }
 );
