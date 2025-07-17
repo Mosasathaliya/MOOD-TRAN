@@ -22,9 +22,7 @@ const nextConfig: NextConfig = {
   devServer: {
     allowedDevOrigins: ["https://*.cloudworkstations.dev", "https://*.firebase.app"],
   },
-  env: {
-    ELEVENLABS_API_KEY: process.env.ELEVENLABS_API_KEY,
-  },
+  env: {},
 };
 
 export default nextConfig;
