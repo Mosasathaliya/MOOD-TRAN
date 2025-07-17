@@ -20,7 +20,7 @@ const MoodToSpeechInputSchema = z.object({
 export type MoodToSpeechInput = z.infer<typeof MoodToSpeechInputSchema>;
 
 const MoodToSpeechOutputSchema = z.object({
-  audioDataUri: z.string().describe("The generated audio as a data URI in WAV format. Format: 'data:audio/wav;base64,<encoded_data>'."),
+  audioDataUri: z.string().describe("The generated audio as a data URI in WAV format. Can be 'error' if generation fails. Format: 'data:audio/wav;base64,<encoded_data>'."),
 });
 export type MoodToSpeechOutput = z.infer<typeof MoodToSpeechOutputSchema>;
 
@@ -71,34 +71,41 @@ const moodToSpeechFlow = ai.defineFlow(
     outputSchema: MoodToSpeechOutputSchema,
   },
   async ({ text, mood }) => {
-    const voiceName = moodToVoiceMap[mood] || 'Alloy'; // Default to a neutral voice
+    try {
+      const voiceName = moodToVoiceMap[mood] || 'Alloy'; // Default to a neutral voice
 
-    const { media } = await ai.generate({
-      model: 'googleai/gemini-2.5-flash-preview-tts',
-      config: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: voiceName },
+      const { media } = await ai.generate({
+        model: 'googleai/gemini-2.5-flash-preview-tts',
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: voiceName },
+            },
           },
         },
-      },
-      prompt: text,
-    });
-    
-    if (!media) {
-      throw new Error('No audio media was returned from the TTS model.');
+        prompt: text,
+      });
+      
+      if (!media) {
+        throw new Error('No audio media was returned from the TTS model.');
+      }
+
+      const audioBuffer = Buffer.from(
+        media.url.substring(media.url.indexOf(',') + 1),
+        'base64'
+      );
+      
+      const wavBase64 = await toWav(audioBuffer);
+
+      return {
+        audioDataUri: `data:audio/wav;base64,${wavBase64}`,
+      };
+    } catch (error) {
+      console.error('CRITICAL: Failed to generate TTS audio.', error);
+      // Return a specific error string that the client can check for.
+      // This prevents the entire server action from crashing.
+      return { audioDataUri: 'error' };
     }
-
-    const audioBuffer = Buffer.from(
-      media.url.substring(media.url.indexOf(',') + 1),
-      'base64'
-    );
-    
-    const wavBase64 = await toWav(audioBuffer);
-
-    return {
-      audioDataUri: `data:audio/wav;base64,${wavBase64}`,
-    };
   }
 );

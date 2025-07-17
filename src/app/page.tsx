@@ -68,8 +68,8 @@ const content = {
     selectTone: 'Select a Tone',
     switchLanguage: 'عربي',
     alertMessage: "Please enter or speak a message to translate!",
-    errorMessage: "Oops! Something went wrong...",
-    ttsError: "Could not generate audio for the response.",
+    errorMessage: "Oops! Something went wrong with the translation...",
+    ttsError: "Could not generate audio. The translated text is shown below.",
     listening: "Listening...",
     speakButton: "Speak",
     stopListeningButton: "Stop Listening",
@@ -88,8 +88,8 @@ const content = {
     selectTone: 'اختر نبرة',
     switchLanguage: 'English',
     alertMessage: "!الرجاء إدخال أو التحدث برسالة لترجمتها",
-    errorMessage: "...عفوًا! حدث خطأ ما",
-    ttsError: "لم نتمكن من إنشاء صوت للرد.",
+    errorMessage: "...عفوًا! حدث خطأ ما في الترجمة",
+    ttsError: "تعذر إنشاء الصوت. النص المترجم معروض أدناه.",
     listening: "...يستمع",
     speakButton: "تحدث",
     stopListeningButton: "إيقاف الاستماع",
@@ -274,60 +274,51 @@ export default function MoodSpeak() {
     const userMessageTurn: ConversationTurn = { speaker: 'user', text: message, timestamp: Date.now() };
     const historyForAI = [...conversationHistory, userMessageTurn].map(turn => ({ speaker: turn.speaker, text: turn.text }));
     
-    // Immediately add user message to history
     setConversationHistory(prev => [...prev, userMessageTurn].slice(-MAX_CONVERSATION_TURNS * 2));
     setMessage('');
 
     try {
-        // Step 1: Get text translation first
         const input: ToneTranslatorInput = {
             message,
             tone: mode,
             username: username || undefined,
             conversationHistory: historyForAI,
         };
-        const result = await translateTone(input);
-        setTranslation(result);
+        const textResult = await translateTone(input);
+        setTranslation(textResult);
 
-        if (result.emoji) {
-            setEmojiAnimation(result.emoji);
+        if (textResult.emoji) {
+            setEmojiAnimation(textResult.emoji);
             setTimeout(() => setEmojiAnimation(null), 1500);
         }
 
         const aiMessageTurnWithoutAudio: ConversationTurn = {
             speaker: 'ai',
-            text: result.translatedText,
-            emoji: result.emoji,
+            text: textResult.translatedText,
+            emoji: textResult.emoji,
             timestamp: Date.now(),
         };
 
-        // Add the AI text response to history immediately
         setConversationHistory(prev => [...prev, aiMessageTurnWithoutAudio].slice(-MAX_CONVERSATION_TURNS * 2));
 
-        // Step 2: Attempt to generate audio, but don't let it block or crash
-        try {
-            const audioResult = await generateMoodSpeech({ text: result.translatedText, mood: mode });
-            
-            // If successful, update the history item with the audio URI and play it
+        const audioResult = await generateMoodSpeech({ text: textResult.translatedText, mood: mode });
+
+        if (audioResult.audioDataUri === 'error') {
+            toast({
+                title: "Audio Failed",
+                description: currentLang.ttsError,
+                variant: "destructive",
+            });
+        } else {
             setConversationHistory(prev => prev.map(turn => 
                 turn.timestamp === aiMessageTurnWithoutAudio.timestamp 
                 ? { ...turn, audioDataUri: audioResult.audioDataUri } 
                 : turn
             ));
             playAudio(audioResult.audioDataUri, aiMessageTurnWithoutAudio.timestamp);
-
-        } catch (audioError) {
-            console.error('TTS Error:', audioError);
-            toast({
-                title: "Audio Failed",
-                description: currentLang.ttsError,
-                variant: "destructive",
-            });
-            // The message is already in the history, just without audio. No need to add an error message.
         }
-
     } catch (error) {
-        console.error('Translation Error:', error);
+        console.error("Error in translation/audio generation:", error);
         toast({
             title: "Error",
             description: currentLang.errorMessage,
