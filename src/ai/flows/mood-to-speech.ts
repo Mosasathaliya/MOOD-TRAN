@@ -28,14 +28,41 @@ export async function generateMoodSpeech(input: MoodToSpeechInput): Promise<Mood
   return moodToSpeechFlow(input);
 }
 
-// Map moods to specific prebuilt voices from Google's TTS
+// Map moods to specific prebuilt voices from Gemini TTS
 const moodToVoiceMap: Record<Tone, string> = {
-  happy: 'Alloy',    // A friendly, warm voice
-  angry: 'Echo',     // A direct, clear male voice
-  sad: 'Fable',      // A softer, story-telling voice
-  excited: 'Shimmer',   // An enthusiastic, expressive voice
-  motivated: 'Onyx',   // A clear, deep, motivating male voice
+  happy: 'Alloy',      // A friendly, warm female voice
+  angry: 'Achernar',   // A direct, clear male voice
+  sad: 'Fomalhaut',    // A softer, story-telling voice
+  excited: 'Canopus',  // An enthusiastic, expressive voice
+  motivated: 'Algenib',  // A clear, deep, motivating male voice
 };
+
+async function toWav(
+  pcmData: Buffer,
+  channels = 1,
+  rate = 24000,
+  sampleWidth = 2
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const writer = new wav.Writer({
+      channels,
+      sampleRate: rate,
+      bitDepth: sampleWidth * 8,
+    });
+
+    let bufs: Buffer[] = [];
+    writer.on('error', reject);
+    writer.on('data', function (d) {
+      bufs.push(d);
+    });
+    writer.on('end', function () {
+      resolve(Buffer.concat(bufs).toString('base64'));
+    });
+
+    writer.write(pcmData);
+    writer.end();
+  });
+}
 
 const moodToSpeechFlow = ai.defineFlow(
   {
@@ -52,7 +79,7 @@ const moodToSpeechFlow = ai.defineFlow(
         responseModalities: ['AUDIO'],
         speechConfig: {
           voiceConfig: {
-            prebuiltVoiceConfig: { voiceName },
+            prebuiltVoiceConfig: { voiceName: voiceName },
           },
         },
       },
@@ -62,43 +89,16 @@ const moodToSpeechFlow = ai.defineFlow(
     if (!media) {
       throw new Error('No audio media was returned from the TTS model.');
     }
-    
-    // The model returns raw PCM data, we need to convert it to a WAV file
+
     const audioBuffer = Buffer.from(
       media.url.substring(media.url.indexOf(',') + 1),
       'base64'
     );
-    const wavDataUri = 'data:audio/wav;base64,' + (await toWav(audioBuffer));
+    
+    const wavBase64 = await toWav(audioBuffer);
 
     return {
-      audioDataUri: wavDataUri,
+      audioDataUri: `data:audio/wav;base64,${wavBase64}`,
     };
   }
 );
-
-async function toWav(
-  pcmData: Buffer,
-  channels = 1,
-  rate = 24000,
-  sampleWidth = 2
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const writer = new wav.Writer({
-      channels,
-      sampleRate: rate,
-      bitDepth: sampleWidth * 8,
-    });
-
-    let bufs: any[] = [];
-    writer.on('error', reject);
-    writer.on('data', function (d) {
-      bufs.push(d);
-    });
-    writer.on('end', function () {
-      resolve(Buffer.concat(bufs).toString('base64'));
-    });
-
-    writer.write(pcmData);
-    writer.end();
-  });
-}
