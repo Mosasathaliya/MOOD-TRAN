@@ -3,11 +3,10 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { translateTone, type Tone, type ToneTranslatorInput, type ToneTranslatorOutput } from '@/ai/flows/tone-translator';
-import { generateMoodSpeech } from '@/ai/flows/mood-to-speech';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Languages, Mic, MicOff, User, Volume2, Loader2, Play } from 'lucide-react';
+import { Languages, Mic, MicOff, User, Volume2, Loader2, Play, VolumeX } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -68,7 +67,7 @@ const content = {
     switchLanguage: 'عربي',
     alertMessage: "Please enter or speak a message to translate!",
     errorMessage: "Oops! Something went wrong with the translation...",
-    ttsError: "Could not generate audio. The translated text is shown below.",
+    ttsError: "Could not generate audio with the browser's speech synthesis.",
     listening: "Listening...",
     speakButton: "Speak",
     stopListeningButton: "Stop Listening",
@@ -88,7 +87,7 @@ const content = {
     switchLanguage: 'English',
     alertMessage: "!الرجاء إدخال أو التحدث برسالة لترجمتها",
     errorMessage: "...عفوًا! حدث خطأ ما في الترجمة",
-    ttsError: "تعذر إنشاء الصوت. النص المترجم معروض أدناه.",
+    ttsError: "تعذر إنشاء الصوت باستخدام أداة النطق في المتصفح.",
     listening: "...يستمع",
     speakButton: "تحدث",
     stopListeningButton: "إيقاف الاستماع",
@@ -112,7 +111,6 @@ interface ConversationTurn {
   text: string;
   emoji?: string; // For AI responses
   timestamp: number;
-  audioDataUri?: string; // For AI responses with audio
 }
 
 export default function MoodSpeak() {
@@ -123,13 +121,10 @@ export default function MoodSpeak() {
   const shapesRef = useRef<THREE.Mesh[]>([]);
   const animationFrameId = useRef<number | null>(null);
   const speechRecognitionRef = useRef<SpeechRecognition | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const currentlyPlayingAudioRef = useRef<string | null>(null);
-
+  
   const [message, setMessage] = useState('');
   const [translation, setTranslation] = useState<ToneTranslatorOutput | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [mode, setMode] = useState<Tone>('happy');
   const [language, setLanguage] = useState<'en' | 'ar'>('en');
@@ -138,8 +133,7 @@ export default function MoodSpeak() {
   const [emojiAnimation, setEmojiAnimation] = useState<string | null>(null);
   const [username, setUsername] = useState<string | null>(null);
   const [tempUsername, setTempUsername] = useState('');
-  const [audioPlayingFor, setAudioPlayingFor] = useState<number | null>(null);
-
+  const [isSpeaking, setIsSpeaking] = useState(false);
 
   const { toast } = useToast();
 
@@ -153,41 +147,44 @@ export default function MoodSpeak() {
       setUsername(storedUsername);
     }
   }, []);
-
-  const playAudio = useCallback((audioDataUri: string, timestamp: number) => {
-    if (audioRef.current) {
-        if (currentlyPlayingAudioRef.current === audioDataUri) {
-            // If the same audio is clicked again, pause it
-            audioRef.current.pause();
-            currentlyPlayingAudioRef.current = null;
-            setAudioPlayingFor(null);
-        } else {
-            // Play new audio
-            audioRef.current.src = audioDataUri;
-            audioRef.current.play().catch(e => console.error("Audio playback failed:", e));
-            currentlyPlayingAudioRef.current = audioDataUri;
-            setAudioPlayingFor(timestamp);
-        }
+  
+  const speakWithBrowser = useCallback((text: string, lang: 'en' | 'ar') => {
+    if (typeof window === 'undefined' || !window.speechSynthesis) {
+        toast({ title: "Speech Error", description: "Browser speech synthesis is not supported.", variant: "destructive"});
+        return;
     }
-  }, []);
 
-  useEffect(() => {
-      const audio = audioRef.current;
-      const handleAudioEnd = () => {
-          currentlyPlayingAudioRef.current = null;
-          setAudioPlayingFor(null);
-      };
+    // Cancel any ongoing speech
+    window.speechSynthesis.cancel();
+    
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = lang === 'en' ? 'en-US' : 'ar-SA';
+    
+    // Attempt to find a voice for the language
+    const voices = window.speechSynthesis.getVoices();
+    const voice = voices.find(v => v.lang === utterance.lang);
+    if (voice) {
+        utterance.voice = voice;
+    }
 
-      if (audio) {
-          audio.addEventListener('ended', handleAudioEnd);
-      }
+    utterance.onstart = () => setIsSpeaking(true);
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = (e) => {
+        setIsSpeaking(false);
+        console.error("SpeechSynthesis Error:", e);
+        toast({ title: "Speech Error", description: currentLang.ttsError, variant: "destructive"});
+    };
 
-      return () => {
-          if (audio) {
-              audio.removeEventListener('ended', handleAudioEnd);
-          }
-      };
-  }, []);
+    window.speechSynthesis.speak(utterance);
+  }, [toast, currentLang.ttsError]);
+
+  const stopSpeaking = () => {
+    if (window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+    }
+  };
+
 
   // Initialize Speech Recognition
   useEffect(() => {
@@ -291,33 +288,19 @@ export default function MoodSpeak() {
             setTimeout(() => setEmojiAnimation(null), 1500);
         }
 
-        const aiMessageTurnWithoutAudio: ConversationTurn = {
+        const aiMessageTurn: ConversationTurn = {
             speaker: 'ai',
             text: textResult.translatedText,
             emoji: textResult.emoji,
             timestamp: Date.now(),
         };
+        setConversationHistory(prev => [...prev, aiMessageTurn].slice(-MAX_CONVERSATION_TURNS * 2));
+        
+        // Use browser speech synthesis
+        speakWithBrowser(textResult.translatedText, 'en');
 
-        setConversationHistory(prev => [...prev, aiMessageTurnWithoutAudio].slice(-MAX_CONVERSATION_TURNS * 2));
-
-        const audioResult = await generateMoodSpeech({ text: textResult.translatedText, mood: mode });
-
-        if (audioResult.audioDataUri === 'error') {
-            toast({
-                title: "Audio Failed",
-                description: currentLang.ttsError,
-                variant: "destructive",
-            });
-        } else {
-            setConversationHistory(prev => prev.map(turn => 
-                turn.timestamp === aiMessageTurnWithoutAudio.timestamp 
-                ? { ...turn, audioDataUri: audioResult.audioDataUri } 
-                : turn
-            ));
-            playAudio(audioResult.audioDataUri, aiMessageTurnWithoutAudio.timestamp);
-        }
     } catch (error) {
-        console.error("Error in translation/audio generation:", error);
+        console.error("Error in translation:", error);
         toast({
             title: "Error",
             description: currentLang.errorMessage,
@@ -333,7 +316,7 @@ export default function MoodSpeak() {
     } finally {
         setIsLoading(false);
     }
-}, [message, mode, toast, currentLang, conversationHistory, username, playAudio]);
+  }, [message, mode, toast, currentLang, conversationHistory, username, speakWithBrowser]);
 
 
   const handleModeChange = useCallback((newMode: Tone) => {
@@ -531,7 +514,6 @@ export default function MoodSpeak() {
   return (
     <div className="relative w-screen h-screen overflow-hidden flex flex-col">
       <div ref={mountRef} className="absolute inset-0 z-0" />
-      <audio ref={audioRef} className="hidden" />
 
       {/* Emoji Animation */}
       {emojiAnimation && (
@@ -618,9 +600,9 @@ export default function MoodSpeak() {
                                     )}>
                                       <span className="mx-2">{turn.speaker === 'user' ? username : currentLang.ai}</span>
                                       {turn.speaker === 'ai' && turn.emoji && <span>{turn.emoji}</span>}
-                                      {turn.speaker === 'ai' && turn.audioDataUri && (
-                                        <button onClick={() => playAudio(turn.audioDataUri!, turn.timestamp)} className="ml-2">
-                                            {audioPlayingFor === turn.timestamp ? <Volume2 className="h-4 w-4 text-accent" /> : <Play className="h-4 w-4" />}
+                                      {turn.speaker === 'ai' && (
+                                        <button onClick={() => speakWithBrowser(turn.text, 'en')} className="ml-2" title="Speak this message">
+                                          <Volume2 className="h-4 w-4" />
                                         </button>
                                       )}
                                     </p>
@@ -675,22 +657,28 @@ export default function MoodSpeak() {
               )}
             </div>
 
-            <Button
-              onClick={translateMessage}
-              disabled={isLoading || isListening}
-              className="btn-themed w-full text-sm md:text-base"
-              size="lg"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  {currentToneDetails.loadingText(language)}
-                </>
-              ) : (
-                currentToneDetails.buttonText(language)
+            <div className="w-full flex items-center gap-2">
+              <Button
+                onClick={translateMessage}
+                disabled={isLoading || isListening}
+                className="btn-themed w-full text-sm md:text-base"
+                size="lg"
+              >
+                {isLoading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    {currentToneDetails.loadingText(language)}
+                  </>
+                ) : (
+                  currentToneDetails.buttonText(language)
+                )}
+              </Button>
+              {isSpeaking && (
+                <Button onClick={stopSpeaking} variant="destructive" size="icon" title="Stop Speaking">
+                  <VolumeX />
+                </Button>
               )}
-            </Button>
-
+            </div>
           </div>
         </div>
       )}

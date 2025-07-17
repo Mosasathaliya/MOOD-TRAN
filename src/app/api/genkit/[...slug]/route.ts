@@ -4,7 +4,6 @@
  */
 import {nextHandler} from '@genkit-ai/next';
 import '@/ai/flows/tone-translator';
-import '@/ai/flows/mood-to-speech';
 
 // Export the handler for GET, POST, PUT, DELETE requests
 export const {GET, POST, PUT, DELETE} = nextHandler();
