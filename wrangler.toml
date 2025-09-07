@@ -1,0 +1,21 @@
+name = "mood-tran"
+compatibility_date = "2024-09-07"
+pages_build_output_dir = ".vercel/output/static"
+
+# Cloudflare AI binding
+[[ai]]
+binding = "AI"
+
+[build]
+command = "npm run pages:build"
+
+[env.production]
+name = "mood-tran"
+
+# Environment variables for production
+[env.production.vars]
+CLOUDFLARE_ACCOUNT_ID = "62af59a7ac82b29543577ee6800735ee"
+
+# Add AI binding for production
+[[env.production.ai]]
+binding = "AI"

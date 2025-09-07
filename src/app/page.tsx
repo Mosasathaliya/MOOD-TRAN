@@ -134,6 +134,7 @@ export default function MoodSpeak() {
   const [username, setUsername] = useState<string | null>(null);
   const [tempUsername, setTempUsername] = useState('');
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [aiProvider, setAiProvider] = useState<'google' | 'cloudflare'>('google');
 
   const { toast } = useToast();
 
@@ -274,13 +275,39 @@ export default function MoodSpeak() {
     setMessage('');
 
     try {
-        const input: ToneTranslatorInput = {
-            message,
-            tone: mode,
-            username: username || undefined,
-            conversationHistory: historyForAI,
-        };
-        const textResult = await translateTone(input);
+        let textResult;
+        
+        if (aiProvider === 'cloudflare') {
+            // Use the new API route with Cloudflare AI
+            const response = await fetch('/api/ai/translate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    message,
+                    tone: mode,
+                    username: username || undefined,
+                    conversationHistory: historyForAI,
+                    provider: 'cloudflare'
+                })
+            });
+            
+            if (!response.ok) {
+                throw new Error('Failed to translate with Cloudflare AI');
+            }
+            
+            const data = await response.json();
+            textResult = data.result;
+        } else {
+            // Use Google AI (existing implementation)
+            const input: ToneTranslatorInput = {
+                message,
+                tone: mode,
+                username: username || undefined,
+                conversationHistory: historyForAI,
+            };
+            textResult = await translateTone(input);
+        }
+
         setTranslation(textResult);
 
         if (textResult.emoji) {
@@ -316,7 +343,7 @@ export default function MoodSpeak() {
     } finally {
         setIsLoading(false);
     }
-  }, [message, mode, toast, currentLang, conversationHistory, username, speakWithBrowser]);
+  }, [message, mode, toast, currentLang, conversationHistory, username, speakWithBrowser, aiProvider]);
 
 
   const handleModeChange = useCallback((newMode: Tone) => {
@@ -570,6 +597,16 @@ export default function MoodSpeak() {
                 {tones.map(t => (
                   <SelectItem key={t.value} value={t.value}>{t.label(language)}</SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+
+            <Select value={aiProvider} onValueChange={(v) => setAiProvider(v as 'google' | 'cloudflare')}>
+              <SelectTrigger className="btn-themed min-w-[100px] sm:min-w-[120px] h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="google">Google AI</SelectItem>
+                <SelectItem value="cloudflare">Cloudflare AI</SelectItem>
               </SelectContent>
             </Select>
 
